@@ -1,0 +1,56 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>追球与支撑 · 动作实验室 03</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101922;color:#ecf4ff;font:14px "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums;--mint:#5af3cd;--pink:#ffa5cd;--blue:#84baff;--line:#354453}
+main{height:100dvh;display:grid;grid-template-columns:1fr 316px;grid-template-rows:minmax(0,1fr) auto}
+section{position:relative;overflow:hidden;min-width:0;background:#192633}
+#world{display:block;touch-action:none;width:100%;height:100%}
+header,.toolbar,.row,footer,.legend,.loads{display:flex;align-items:center;gap:9px}
+header{position:absolute;inset:22px 24px auto;justify-content:space-between;flex-wrap:wrap}
+small,.muted{font-size:12px;color:#a4b8c8}h1{font-size:21px;font-weight:600;margin:3px 0}header small{color:var(--mint);letter-spacing:2px;font-weight:600}
+button{font:inherit;font-size:13px;background:#213141;color:#c8d6e3;cursor:pointer;border:1px solid transparent;border-radius:8px;padding:8px 13px;white-space:nowrap}
+button:hover{border-color:#7ba3b3}button.active,#play{color:#0e2c2a;background:var(--mint);font-weight:650}
+.toolbar{gap:4px;padding:4px;background:#111c28dd;border-radius:11px}
+aside{background:#131f2b;padding:21px;display:flex;flex-direction:column;gap:13px;border-left:1px solid #30404e;overflow:auto}
+.row{justify-content:space-between}h2{margin:0;font-size:15px}#phase{color:var(--mint)}
+#map{width:100%;height:clamp(138px,24vh,300px);border-radius:9px;background:#0d1720;display:block;margin:10px 0}
+.legend{gap:16px;font-size:12px;color:#c8d8e2}.legend b{margin-right:5px}article{padding-top:15px;border-top:1px solid var(--line)}
+.loads{justify-content:space-between;color:var(--blue)}.loads span+span{color:var(--pink)}strong{font-size:23px;font-weight:550}
+.bar{height:7px;background:var(--pink);border-radius:6px;overflow:hidden;margin:10px 0}#left{background:var(--blue);height:100%}
+#chart{width:100%;height:50px;display:block}
+#detail{font-size:13px;line-height:1.9;margin:6px 0;color:#cedbe6}
+#rank{display:flex;gap:5px}#rank div{flex:1;text-align:center;padding:7px 0;font-size:12px;color:#b3c7d9;background:#1e2d3c;border-radius:6px}#rank b{display:block;font-size:15px}#rank .won{background:#183d3d;color:var(--mint)}
+#notes{margin-top:auto;line-height:1.7}
+#tools{position:absolute;bottom:18px;left:20px;right:20px;flex-wrap:wrap;display:flex;gap:6px;align-items:center}
+#contact{margin-left:auto;background:#0c1924c9;border-radius:7px;padding:8px 10px;color:#ffbc80;font-size:12px}
+footer{grid-column:1/-1;background:#111c27;border-top:1px solid var(--line);padding:19px 24px;gap:12px}
+#play{min-width:63px}#speed{min-width:57px}#timeline{position:relative;flex:1;height:38px}input{margin:0;width:100%;height:100%;position:relative;accent-color:var(--mint);cursor:pointer}
+#marks{position:absolute;inset:0 8px}i{position:absolute;bottom:0;height:4px;border-radius:4px}
+#stamp{font:13px Consolas,monospace}#loading{position:absolute;top:43%;width:100%;text-align:center}
+@media(max-width:850px){main{grid-template-columns:1fr 258px}aside{padding:12px}header{inset:10px 10px auto}#tools{left:9px;bottom:10px;right:9px}button{padding:7px 9px}header small{display:none}}
+@media(max-width:680px){
+main{grid-template-columns:1fr;grid-template-rows:minmax(310px,1fr) auto auto;height:max(100dvh,575px)}
+header{gap:3px}h1{font-size:16px}.toolbar button,button{font-size:12px;padding:6px 7px}#contact{padding:5px}
+aside{display:grid;grid-template-columns:44% 1fr;gap:6px 12px;border-top:1px solid var(--line);padding:10px}
+#top{grid-row:1/3}#map{height:125px;margin:5px 0}.legend{font-size:10px;gap:5px;justify-content:space-between}
+article{padding:0;border:none}#notes,#chart,.hide{display:none}#rank div{padding:3px 0;font-size:10px}#rank b{font-size:11px}#detail{font-size:12px;line-height:1.6}strong{font-size:18px}h2,#phase{font-size:12px}.bar{margin:6px 0}footer{padding:8px;gap:5px}#stamp{font-size:11px}#play,#speed{min-width:42px}
+}
+</style>
+<main><section><canvas id="world"></canvas>
+<header><div><small>MOTION LAB　/　03</small><h1>追球与支撑</h1></div>
+<div class="toolbar"><button data-dir="1">左前方</button><button data-dir="0" class="active">正前方</button><button data-dir="-1">右前方</button></div></header>
+<div id="loading">正在求解运动轨迹…</div>
+<div id="tools"><button id="view">切换视角</button><button class="active" id="show">受力标记</button><button id="bones">骨骼</button><span id="contact"></span></div>
+</section><aside>
+<div id="top"><div class="row"><h2>支撑俯视图</h2><span id="phase"></span></div><canvas id="map"></canvas>
+<div class="legend"><span><b style="color:var(--mint)">●</b>质心</span><span><b style="color:#ffda6b">◆</b>压力中心</span><span><b>┄</b>落点</span></div></div>
+<article><div class="loads"><span>左脚 <strong id="l"></strong></span><span>右脚 <strong id="r"></strong></span></div><div class="bar"><div id="left"></div></div><canvas id="chart"></canvas></article>
+<article><div class="row"><h2 id="step"></h2><small id="count"></small></div><div id="detail"></div>
+<div class="row hide" style="margin:10px 0"><small>决策时的候选代价</small><small>越低越好</small></div><div id="rank"></div></article>
+<small id="notes">等高倒立摆近似 · 60 Hz 轨迹回放<br>拖动旋转，滚轮缩放，空格暂停，方向键逐帧查看。</small>
+</aside>
+<footer><button id="play">暂停</button><button id="reset">重播</button><button id="speed">1×</button><div id="timeline"><div id="marks"></div><input type="range" min="0" max="450" step="1" value="0" aria-label="时间轴" id="seek"></div><span id="stamp"></span><button id="next">下一步</button></footer></main>
+<script id="data" type="application/octet-stream">MODEL_DATA</script><script>/*LICENSE*/
+/*APP*/</script></html>
+
+

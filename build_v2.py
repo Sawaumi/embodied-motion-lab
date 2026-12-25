@@ -1,0 +1,8 @@
+from pathlib import Path
+import base64,subprocess
+p=Path('build-tools/package')
+js=subprocess.check_output([str(p/'esbuild.exe'),'src/v2.js','--bundle','--minify','--alias:three=./build-tools/package/build/three.module.js']).decode()
+html=Path('src/v2.html').read_text(encoding='utf8')
+model=base64.b64encode(Path('assets/Xbot.glb').read_bytes()).decode()
+Path('v2.html').write_text(html.replace('/*LICENSE*/','/*'+(p/'LICENSE').read_text(encoding='utf8')+'*/').replace('/*APP*/',js).replace('MODEL_DATA',model),encoding='utf8')
+

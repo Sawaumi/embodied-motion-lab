@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Motion Lab 02 · 全身轨迹优化</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101720;color:#ecf3fa;font:14px "Segoe UI","Microsoft Yahei",sans-serif;overflow:hidden;user-select:none}
+canvas{position:absolute;inset:0;touch-action:none}button{border:none;font:inherit;color:inherit;background:none;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;border-radius:9px;height:38px;padding:0 13px}
+button:hover{background:#ffffff12}button:focus-visible{outline:2px solid #68e7db}
+header,.row,nav,.brand{display:flex;align-items:center;justify-content:space-between}
+header{position:absolute;inset:0 0 auto;padding:0 3%;height:76px;background:linear-gradient(#0b101984,transparent);pointer-events:none}header button{pointer-events:auto}
+.brand{gap:11px;font-size:20px;font-weight:650;letter-spacing:-.45px}.brand b{font-size:14px;font-weight:500;color:#becad7;border-left:1px solid #47505c;margin-left:7px;padding-left:18px;letter-spacing:1px}
+svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.brand svg{height:32px;width:32px;color:#66eada;stroke-width:2.5}
+.panel,nav,header button{border:1px solid #d7f7ff22;background:rgba(17,26,37,.89);box-shadow:0 14px 38px #03091027;backdrop-filter:blur(16px)}header button{color:#d0dbe5;margin-left:8px;font-size:13px}
+.panel{position:absolute;right:3%;top:48%;transform:translateY(-50%);width:246px;padding:22px;border-radius:18px}
+h2{font-size:15px;margin:0;font-weight:600}small{font-size:11px;letter-spacing:1.5px;color:#96a9bc}#status{color:#73edd7;font-size:12px;background:#62e3cf13;padding:5px 9px;border-radius:20px}#status.warn{color:#ffae68;background:#ff953618}
+label{display:block;color:#bccad9;font-size:13px;margin-top:18px}output,.val{float:right;font:13px Consolas,monospace;color:#f1f7fc}
+input{width:100%;margin:14px 0 5px;appearance:none;height:4px;border-radius:4px;background:linear-gradient(90deg,#64d9cd var(--v),#374554 var(--v));cursor:pointer}
+input::-webkit-slider-thumb{appearance:none;width:13px;height:13px;background:#9afff0;border-radius:50%;box-shadow:0 0 0 4px #77fff20f}input::-moz-range-thumb{background:#9afff0;border:0}
+hr{height:1px;border:0;background:#ffffff16;margin:21px 0} .metric{margin:14px 0 0;color:#a9bacb;font-size:13px}
+#predict{padding:0;width:100%;justify-content:space-between;height:22px;font-size:13px}
+#predict i{display:block;width:33px;border-radius:15px;background:#455568;padding:3px}#predict i:before{content:'';display:block;background:white;width:14px;height:14px;border-radius:100%}#predict.on i{background:#64dfcd}#predict.on i:before{transform:translateX(13px);background:#12222b}
+nav{position:absolute;bottom:32px;left:50%;transform:translateX(-50%);padding:7px;gap:3px;border-radius:16px;color:#bccad7;font-size:13px}
+button.active{color:#82f5e3;background:#65eed41c}#play{border-radius:50%;color:#10232a;background:#77e7d7;width:39px;height:39px;padding:0;margin:0 5px}nav span{height:23px;width:1px;background:#ffffff20;margin:0 6px}
+.hint{position:absolute;bottom:108px;width:100%;text-align:center;font-size:12px;color:#9fafbf;pointer-events:none;letter-spacing:.5px}
+#loading{position:absolute;top:45%;width:100%;text-align:center}
+
+em{font:600 11px Consolas;color:#72ead7;padding:3px 5px;background:#65f0d51a;border-radius:5px}
+button{transition:background .15s}button:disabled{opacity:.5}
+header{z-index:3}header button{backdrop-filter:none}
+.panel{width:282px;right:24px;top:50%;padding:19px 20px;box-shadow:0 15px 55px #06111e38}
+.mode{width:100%;justify-content:flex-start;font-size:13px;color:#c6d0dc;margin-top:5px;border:1px solid transparent;padding:0 10px}
+.mode.active{border-color:#64dfcd56}.mode i{font:12px Consolas;color:#88a0ae;margin-right:4px}
+.mode.active i{color:#93faec}.mode:after{margin-left:auto;content:'';width:9px;height:9px;border-radius:50%;border:1px solid #708192}.mode.active:after{background:#6ce4cd;box-shadow:0 0 8px #6ce4cd4a;border-color:#6ce4cd}
+.modes{margin-top:11px}hr{margin:16px 0}
+label{display:flex;align-items:center;gap:10px;margin-top:14px;font-size:12px;white-space:nowrap}
+input{margin:0;min-width:0;height:3px}output{order:3;text-align:right;min-width:49px;font-size:12px}
+.metric{margin-top:10px;font-size:12px}.val{font-size:12px}.metric:first-child .val{color:#81eddd}
+#measure{width:100%;background:#73e6d2;color:#0d2a29;font-weight:600;font-size:13px;margin-top:17px}#measure:hover{background:#98ffed}
+#trail{font-size:12px;height:26px;padding:0 9px}#dof{font:12px Consolas;color:#94aaba}
+.controls{position:absolute;bottom:22px;left:calc(50% - 152px);transform:translateX(-50%);width:min(502px,calc(100% - 350px))}
+nav{position:static;transform:none;width:100%}nav button{font-size:13px;padding:0 11px}
+.scrub{display:flex;align-items:center;gap:14px;margin:0 12px 13px}
+#stamp{font:12px Consolas;white-space:nowrap;color:#c1cfdb}#seek{opacity:1}#seek:disabled{opacity:.42}
+.hint{left:28px;bottom:26px;text-align:left;width:auto;line-height:2}
+.compare .panel,.compare .hint,.cards{display:none}
+.compare .controls{left:50%;width:min(502px,96%)}
+.compare .cards{display:flex;position:absolute;inset:82px 0 110px;pointer-events:none}
+.card{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:space-between;align-items:center}
+.card+.card{border-left:1px solid #bed8ea21}
+.card button{pointer-events:auto;color:#bde4e6;font-size:14px;background:#13202c}
+.card button:hover{background:#274456}
+.card strong{display:block;text-align:center;color:#79e0d1;font:17px Consolas;margin-bottom:5px}
+.card small{letter-spacing:0;color:#c0d1e1}
+dialog{width:min(680px,96%);border:1px solid #465664;background:#141f2b;border-radius:18px;color:#dbe9ef;padding:24px}
+dialog::backdrop{background:#081019c4;backdrop-filter:blur(6px)}
+#done{font-size:22px}#again{color:#72ead7;background:#284440}
+dialog p{font-size:13px;line-height:1.7;color:#adbfd0}
+#report{min-height:150px;margin:16px 0;overflow:auto}
+table{width:100%;font:13px Consolas,"Microsoft Yahei";white-space:nowrap;border-collapse:collapse}
+th,td{padding:12px 5px;text-align:right;border-bottom:1px solid #ffffff1a}
+th{color:#9fb5c7;font:12px "Microsoft Yahei"}td:first-child,th:first-child{text-align:left}
+.bar{background:#65dfca;height:3px;border-radius:3px;margin-top:6px}
+@media(max-width:1230px){.hint{display:none}}
+@media(min-width:891px) and (max-height:710px){
+.panel{padding:11px 17px;max-height:calc(100vh - 86px);top:54%;overflow:auto}
+.mode{height:29px;margin-top:3px}.metric,label{margin-top:7px}hr{margin:9px 0}
+header{height:54px}#measure{margin-top:11px;height:32px}}
+@media(max-width:890px){
+header{height:54px}.brand{font-size:16px;gap:6px}.brand b,.hint{display:none}.brand svg{width:25px}
+header button{font-size:12px;padding:0 8px;gap:4px;margin-left:3px;height:32px}
+.panel{display:contents}
+.modes{position:absolute;top:58px;left:50%;transform:translateX(-50%);display:flex;width:min(94%,560px);gap:4px;margin:0}
+.mode{justify-content:center;background:#101b29b0;font-size:12px;padding:0 5px;height:33px;gap:1px;margin-top:0}
+.mode:after,.mode i,.panel hr,.solverTitle,.statsTitle{display:none}
+.info{position:absolute;bottom:108px;left:50%;transform:translateX(-50%);width:min(94%,560px);background:#121d2bc9;border:1px solid #ffffff18;border-radius:14px;padding:10px 14px}
+.xyz,.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+label{margin:0;display:block;min-width:0}.xyz input{display:block;clear:both;margin:12px 0}.xyz output{min-width:0}output{float:right}input{margin:9px 0}
+.metrics{gap:5px 12px}.metric{font-size:11px;margin:0}.val,output{font-size:11px}
+#measure{width:auto;margin:0;height:27px;padding:0 10px;font-size:12px}
+.infoHead{display:flex;justify-content:space-between;align-items:center;margin-bottom:9px}
+#status{font-size:11px;padding:3px 7px}#trail{height:26px}.targetHeading{flex-direction:row-reverse;gap:14px}
+.controls{width:min(94%,560px);bottom:14px;left:50%}
+nav{padding:4px;gap:0}nav button{padding:0 8px;font-size:12px}nav button:not(#play) svg,nav span{display:none}
+.scrub{margin-bottom:6px}#play{width:34px;height:34px}
+.compare .cards{top:64px;bottom:120px}.card button{font-size:11px;padding:4px;height:28px}.card small{display:block;font-size:10px;text-align:center;padding:0 4px}.card strong{font-size:13px}
+dialog{padding:14px}table{font-size:12px}
+}
+@media(min-width:891px){
+.info{display:contents}.infoHead{display:contents}.xyz{margin-bottom:20px}
+.targetHeading{justify-content:flex-start;gap:12px}#measure{position:absolute;bottom:17px;left:20px;width:calc(100% - 40px)}
+.panel{padding-bottom:72px}#status{position:absolute;right:20px}
+}
+@media(max-width:450px){.brand svg,header button svg{display:none}.metric{font-size:10px}.val{font-size:10px;display:block;float:none;margin-top:3px}.info{padding:8px}.mode{font-size:11px}}
+@media(max-width:890px) and (max-height:550px){.info{display:none}.controls{bottom:5px}.compare .cards{bottom:86px}}
+@media(max-width:890px) and (max-height:550px){.modes{top:48px}.modes button{height:26px}}
+@media(min-width:891px) and (max-height:760px){.panel{max-height:calc(100vh - 86px);overflow:auto;top:54%}.metric{margin-top:7px}hr{margin:9px 0}}
+</style>
+<canvas></canvas>
+<header><div class="brand"><svg viewBox="0 0 32 32"><path d="M3 21 10 8l6 12L23 7l6 12M8 25h15"/></svg>Motion Lab<em>02</em><b>全身轨迹优化</b></div><div>
+<button id="compare"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M9 4v16m6-16v16"/></svg><span id="compareText">并排</span></button><button id="bones"><svg viewBox="0 0 24 24"><circle cx="12" cy="4" r="2.3"/><path d="m4 13 4-4 4 2 4-2 4 4M12 11v4l-5 6m5-6 5 6"/></svg>骨骼</button><button id="reset"><svg viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg>重置</button></div></header>
+<div id="loading">正在载入 Xbot…</div>
+
+<section class="panel">
+<div class="row solverTitle"><h2>求解模式</h2><span id="dof"></span></div>
+<div class="modes">
+<button class="mode"><i>01</i>完整骨骼优化</button>
+<button class="mode"><i>02</i>双腿解析 IK</button>
+<button class="mode"><i>03</i>四肢混合解析 IK</button>
+</div><hr>
+<div class="info">
+<div class="infoHead"><div class="row targetHeading"><h2 class="solverTitle">目标球</h2><button id="trail" class="active">轨迹</button><span id="status">接触</span></div>
+<button id="measure"><svg viewBox="0 0 24 24"><path d="M4 20h16M6 16V9m6 7V4m6 12v-4"/></svg>性能对比</button></div>
+<div class="xyz"><label>左右<output></output><input type="range" aria-label="左右" min="-85" max="34"></label>
+<label>高度<output></output><input type="range" aria-label="高度" min="18" max="205"></label>
+<label>前后<output></output><input type="range" aria-label="前后" min="28" max="124"></label>
+</div><hr>
+<h2 class="statsTitle">实时数据</h2>
+<div class="metrics"><div class="metric">单次规划<span class="val"></span></div><div class="metric">单帧执行<span class="val"></span></div><div class="metric">掌心误差<span class="val"></span></div><div class="metric">脚部偏移<span class="val"></span></div><div class="metric">右肘弯曲<span class="val"></span></div><div class="metric">躯干前倾<span class="val"></span></div></div>
+</div></section>
+<div class="cards"><div class="card"><button>完整骨骼优化</button><div><strong></strong><small></small></div></div><div class="card"><button>双腿解析 IK</button><div><strong></strong><small></small></div></div><div class="card"><button>四肢混合解析 IK</button><div><strong></strong><small></small></div></div></div>
+<div class="hint">拖动橙球 · 改变目标<br>拖动背景 · 旋转视角<br>滚动滚轮 · 缩放</div>
+<div class="controls">
+<div class="scrub"><input id="seek" type="range" min="0" max="6" step=".001" aria-label="回放进度"><div id="stamp"></div></div>
+<nav><button id="play" aria-label="播放"></button><span></span>
+<button data-track="0" class="active"><svg viewBox="0 0 24 24"><path d="m4 3 16 10-8 1-4 7Z"/></svg>手动</button>
+<button data-track="1"><svg viewBox="0 0 24 24"><path d="M2 12h20m-5-5 5 5-5 5M7 7l-5 5 5 5"/></svg>远近</button>
+<button data-track="2"><svg viewBox="0 0 24 24"><path d="M12 2v20M7 7l5-5 5 5M7 17l5 5 5-5"/></svg>高低</button>
+<button data-track="3"><svg viewBox="0 0 24 24"><path d="M12 12C0-5-2 29 12 12S26 29 12 12"/></svg>八字</button><span></span><button id="speed">1×</button></nav></div>
+<dialog id="results"><div class="row"><h2>性能对比</h2><button id="done" aria-label="关闭">×</button></div>
+<p id="benchmarkTitle"></p><div id="report"></div>
+<p>耗时单位为 ms，接触误差单位为 mm。每种模式预热后执行 72 次规划、360 次姿态采样。单帧执行包含插值与接触修正，不含蒙皮和绘制。窄屏可横向滚动表格。</p>
+<button id="again">重新测试</button></dialog>
+<script id="data" type="application/octet-stream">MODEL_DATA</script><script>/*LICENSE*/
+/*APP*/</script></html>

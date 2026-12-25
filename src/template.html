@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Motion Lab · 伸手追球</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101720;color:#ecf3fa;font:14px "Segoe UI","Microsoft Yahei",sans-serif;overflow:hidden;user-select:none}
+canvas{position:absolute;inset:0;touch-action:none}button{border:none;font:inherit;color:inherit;background:none;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;border-radius:9px;height:38px;padding:0 13px}
+button:hover{background:#ffffff12}button:focus-visible{outline:2px solid #68e7db}
+header,.row,nav,.brand{display:flex;align-items:center;justify-content:space-between}
+header{position:absolute;inset:0 0 auto;padding:0 3%;height:76px;background:linear-gradient(#0b101984,transparent);pointer-events:none}header button{pointer-events:auto}
+.brand{gap:11px;font-size:20px;font-weight:650;letter-spacing:-.45px}.brand b{font-size:14px;font-weight:500;color:#becad7;border-left:1px solid #47505c;margin-left:7px;padding-left:18px;letter-spacing:1px}
+svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.brand svg{height:32px;width:32px;color:#66eada;stroke-width:2.5}
+.panel,nav,header button{border:1px solid #d7f7ff22;background:rgba(17,26,37,.89);box-shadow:0 14px 38px #03091027;backdrop-filter:blur(16px)}header button{color:#d0dbe5;margin-left:8px;font-size:13px}
+.panel{position:absolute;right:3%;top:48%;transform:translateY(-50%);width:246px;padding:22px;border-radius:18px}
+h2{font-size:15px;margin:0;font-weight:600}small{font-size:11px;letter-spacing:1.5px;color:#96a9bc}#status{color:#73edd7;font-size:12px;background:#62e3cf13;padding:5px 9px;border-radius:20px}#status.warn{color:#ffae68;background:#ff953618}
+label{display:block;color:#bccad9;font-size:13px;margin-top:18px}output,.val{float:right;font:13px Consolas,monospace;color:#f1f7fc}
+input{width:100%;margin:14px 0 5px;appearance:none;height:4px;border-radius:4px;background:linear-gradient(90deg,#64d9cd var(--v),#374554 var(--v));cursor:pointer}
+input::-webkit-slider-thumb{appearance:none;width:13px;height:13px;background:#9afff0;border-radius:50%;box-shadow:0 0 0 4px #77fff20f}input::-moz-range-thumb{background:#9afff0;border:0}
+hr{height:1px;border:0;background:#ffffff16;margin:21px 0} .metric{margin:14px 0 0;color:#a9bacb;font-size:13px}
+#predict{padding:0;width:100%;justify-content:space-between;height:22px;font-size:13px}
+#predict i{display:block;width:33px;border-radius:15px;background:#455568;padding:3px}#predict i:before{content:'';display:block;background:white;width:14px;height:14px;border-radius:100%}#predict.on i{background:#64dfcd}#predict.on i:before{transform:translateX(13px);background:#12222b}
+nav{position:absolute;bottom:32px;left:50%;transform:translateX(-50%);padding:7px;gap:3px;border-radius:16px;color:#bccad7;font-size:13px}
+button.active{color:#82f5e3;background:#65eed41c}#play{border-radius:50%;color:#10232a;background:#77e7d7;width:39px;height:39px;padding:0;margin:0 5px}nav span{height:23px;width:1px;background:#ffffff20;margin:0 6px}
+.hint{position:absolute;bottom:108px;width:100%;text-align:center;font-size:12px;color:#9fafbf;pointer-events:none;letter-spacing:.5px}
+#loading{position:absolute;top:45%;width:100%;text-align:center}
+@media(max-width:850px){.panel{top:auto;bottom:92px;transform:none;width:94%;padding:12px 16px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px 16px}.panel hr,.hint,small{display:none}.panel .row:first-child{grid-column:1/3;justify-content:flex-start;gap:10px}#predict{grid-column:3;grid-row:1}label,.metric{margin:0;font-size:12px}input{margin-top:10px}nav{bottom:18px}button{padding:0 7px;font-size:12px;gap:4px}.brand b,nav button:not(#play) svg{display:none}header{height:56px}.brand{font-size:16px;gap:5px}.brand svg{width:25px}header button{font-size:12px;margin-left:3px}.val,output{font-size:11px}}
+@media(max-height:610px) and (min-width:851px){.panel{padding:14px}.metric, label{margin-top:8px}hr{margin:12px 0}nav{bottom:10px}.hint{display:none}}
+</style>
+<canvas></canvas>
+<header><div class="brand"><svg viewBox="0 0 32 32"><path d="M3 21 10 8l6 12L23 7l6 12M8 25h15"/></svg>Motion Lab<b>伸手追球</b></div><div>
+<button id="bones"><svg viewBox="0 0 24 24"><circle cx="12" cy="4" r="2.3"/><path d="m4 13 4-4 4 2 4-2 4 4M12 11v4l-5 6m5-6 5 6"/></svg>骨骼</button><button id="reset"><svg viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg>重置</button></div></header>
+<div id="loading">正在载入 Xbot…</div>
+<section class="panel">
+<div class="row"><h2>目标球</h2><span id="status">跟随中</span></div>
+<label>左右<output></output><input type="range" aria-label="左右" min="-85" max="34"></label>
+<label>高度<output></output><input type="range" aria-label="高度" min="16" max="205"></label>
+<label>前后<output></output><input type="range" aria-label="前后" min="26" max="128"></label>
+<hr><button id="predict" class="on" aria-pressed="true">动作预判<i></i></button><hr>
+<small>实时数据</small>
+<div class="metric">掌球间隙<span class="val"></span></div>
+<div class="metric">右肘弯曲<span class="val"></span></div>
+<div class="metric">躯干前倾<span class="val"></span></div>
+</section>
+<div class="hint">拖动橙球改变目标　 ·　 拖动背景旋转视角　 ·　 滚轮缩放</div>
+<nav><button id="play" aria-label="播放"></button><span></span>
+<button data-mode="0" class="active"><svg viewBox="0 0 24 24"><path d="m4 3 16 10-8 1-4 7Z"/></svg>手动</button>
+<button data-mode="1"><svg viewBox="0 0 24 24"><path d="M2 12h20m-5-5 5 5-5 5M7 7l-5 5 5 5"/></svg>远近</button>
+<button data-mode="2"><svg viewBox="0 0 24 24"><path d="M12 2v20M7 7l5-5 5 5M7 17l5 5 5-5"/></svg>高低</button>
+<button data-mode="3"><svg viewBox="0 0 24 24"><path d="M12 12C0-5-2 29 12 12S26 29 12 12"/></svg>八字轨迹</button></nav>
+<script id="data" type="application/octet-stream">MODEL_DATA</script><script>/*LICENSE*/
+/*APP*/</script></html>
