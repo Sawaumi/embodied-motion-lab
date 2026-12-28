@@ -9,11 +9,13 @@ export function path(mode,t){
  if(mode===2)return V(-.27,1.045+.765*sin(a),.525+.08*cos(a))
  return V(-.29+.34*sin(a),1.16+.365*sin(2*a),.63+.16*cos(a))
 }
-export function target(ball){
+// Wrist to sphere center, in the Xbot right hand's bind frame.
+export const palmLength=.083
+export function target(ball,pad=.017){
  const f=ball.clone().sub(V(-.16,1.32,0)).multiply(V(.62,.78,1)).normalize()
  const inwards=V(0,1,0).cross(f).normalize().applyAxisAngle(f,.65)
  const hand=Q().setFromRotationMatrix(new T.Matrix4().makeBasis(f.clone().negate(),inwards.clone().negate(),f.clone().cross(inwards)))
- const wrist=ball.clone().addScaledVector(f,-.083).addScaledVector(inwards,-R-.017)
+ const wrist=ball.clone().addScaledVector(f,-palmLength).addScaledVector(inwards,-R-pad)
  return {ball,wrist,hand}
 }
 export const feet=[V(-.152,.092,-.05),V(.152,.092,.05)]

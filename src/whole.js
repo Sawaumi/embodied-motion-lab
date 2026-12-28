@@ -1,4 +1,5 @@
 import {Vector3} from 'three'
+import {GraspGoal} from './grasp.js'
 import {Pursuit} from './controller.js'
 import {FreeArm} from './free-arm.js'
 import {profile,project} from './contact.js'
@@ -32,11 +33,13 @@ export class Whole extends Pursuit{
   const {comfort=1,impactWeight=0,...plannerOptions}=options
   super(model,{...plannerOptions,comfort:impactWeight})
   this.motion=new Vector3()
+  this.approachDecel=1.65
   this.arm=new FreeArm()
   this.right=new FreeArm()
   this.comfort=clamp(comfort,0,2)
   this.task=options.task??'touch'
   this.engage=this.task==='carry'?1:0
+  if(this.task==='grasp')this.grasp=new GraspGoal(this,options)
   this.touched=null
   this.reserve=new Reserve(options)
   this.dynamics=new Dynamics()
@@ -121,19 +124,24 @@ export class Whole extends Pursuit{
    if(this.touched||z>.17&&Math.abs(x)<.21&&Math.hypot(z,x)<reachZ+.055)return null
   }
   const refine=touch&&heightGap>.28&&still&&!this.touched
-  if(!h&&(this.task==='walk'||refine)&&this.velocity.length()<.12){
+  if(!h&&(this.grasp||(this.task==='walk'||refine)&&this.velocity.length()<.12)){
    const base=state.feet[0].clone().lerp(state.feet[1],.5)
-   const goal=this.ball.clone().setY(0)
+   const goal=this.grasp?this.grasp.destination(this,look):this.ball.clone().setY(0)
    if(refine)goal.addScaledVector(axis(state.heading),-Math.min(.38,reachZ-.035)).addScaledVector(axis(state.heading+Math.PI/2),.18)
    const d=goal.clone().sub(base),dist=d.length()
-   if(dist<(refine?.055:.115)&&this.motion.length()<.4)return null
-   if(!refine&&dist>.38){
+   const turnToGoal=this.grasp?wrap(Math.atan2(this.grasp.direction.x,this.grasp.direction.z)-state.heading):0
+   const align=this.grasp&&(dist<.56||dist<.72&&d.dot(this.grasp.direction)<0)
+   const arrived=this.grasp
+    ? dist<.09&&Math.abs(turnToGoal)<.29
+    : dist<(refine?.055:.115)&&this.motion.length()<.4
+   if(arrived)return null
+   if(!align&&!refine&&dist>.38){
     const bearing=wrap(Math.atan2(d.x,d.z)-state.heading)
     const facing=state.heading+clamp(bearing,-.66,.66)
     const side=continuing||Math.abs(bearing)<.2?state.next:bearing>0?1:0
     const remaining=goal.clone().sub(state.feet[1-side]).dot(axis(facing))-.038
     // Bound approach speed by the remaining braking distance.
-    const command=Math.min(1.75,Math.sqrt(2*1.65*Math.max(.08,remaining-.15)))
+    const command=Math.min(this.grasp?.pace??1.75,Math.sqrt(2*this.approachDecel*Math.max(.08,remaining-.15)))
     const s=this.planner.choose(this,{state,continuing,look,side,other:1-side,
      facing,bearing,base,brake:false,closing:false,capture:0,command})
     if(s){
@@ -145,14 +153,17 @@ export class Whole extends Pursuit{
     }
    }
    if(dist<.72){
-    const side=state.next,other=1-side,from=state.feet[side],heading=state.heading
+    const heading=state.heading+clamp(turnToGoal,-.68,.68)
+    const side=align&&!continuing&&Math.abs(turnToGoal)>.2?(turnToGoal>0?1:0):state.next
+    const other=1-side,from=state.feet[side]
     const target=goal.addScaledVector(axis(heading),-.038)
+    if(align)target.sub(base).clampLength(0,Math.abs(turnToGoal)>.68 ? .10 : .45).add(base)
     const offset=axis(heading+Math.PI/2).multiplyScalar(side?.105:-.105)
     const to=target.add(offset)
     const length=from.distanceTo(to)
-    if(length<.055)return null
+    if(length<.055&&Math.abs(turnToGoal)<.29)return null
     const total=Math.max(.39,.17+length/3.3),transfer=.11
-    const next={...state,feet:state.feet.slice(),yaw:state.yaw.slice(),next:other}
+    const next={...state,heading,feet:state.feet.slice(),yaw:state.yaw.slice(),next:other}
     next.feet[side]=to;next.yaw[side]=heading
     return {state,next,side,from,to,span:0,length,total,transfer,swing:total-transfer,
      arrival:true,work:swingWork(length,0,total-transfer,this.planner.config)}
@@ -229,10 +240,10 @@ export class Whole extends Pursuit{
   // Estimate where the hip can be at contact, including braking.
   // The destination itself is not a foot target during cruise.
   const predicted=this.center.clone().sub(plant).dot(f)+this.motion.dot(f)*remaining+
-   .5*clamp(this.planner.acc.dot(f),-1.65,2.5)*remaining**2
+   .5*clamp(this.planner.acc.dot(f),-this.approachDecel,2.5)*remaining**2
   const requested=s.destination||this.paceCommand!=null?base:h?h.end.clone().sub(plant).dot(f):
    this.ball.clone().addScaledVector(this.velocity,remaining+.5*s.total).sub(plant).dot(f)-.46
-  const advance=this.task==='walk'&&!h&&this.paceCommand==null?
+  const advance=(this.task==='walk'||this.grasp)&&!h&&this.paceCommand==null?
    Math.min(requested,predicted+(s.destination?.39:.43)*this.L):requested
   target.addScaledVector(f,clamp(advance-base,-.115,Math.min(.115,reachLimit(this.planner.config)-base)))
   const change=target.sub(s.to).clampLength(0,s.rateLimit*dt)
@@ -299,8 +310,10 @@ export class Whole extends Pursuit{
    this.last.copy(this.ball)
    this.stopTrial=null
   }
+  this.grasp?.plan(this)
   if(this.touched&&this.touched.distanceTo(this.ball)>.09)this.touched=null
   super.update(dt)
+  this.grasp?.resolve(this,dt)
   if(this.task==='touch'&&!this.touched&&this.engage>.95&&this.miss<.025)this.touched=this.ball.clone()
   if(this.active?.pivot)this.phase='转身找球'
  }

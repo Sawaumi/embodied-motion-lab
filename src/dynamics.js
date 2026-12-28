@@ -27,23 +27,28 @@ export class Dynamics{
   this.fatigue=1-body.reserve.left/body.reserve.capacity
   // Estimate reach from the last solved shoulder before committing a hand task.
   const shoulder=body.pose?.t.origins[0]??V(-.16,1.39,0)
-  const reachError=shoulder.distanceTo(target(local).wrist)-body.model.lengths[0].reduce((a,b)=>a+b)
-  const canReach=local.z>.07&&local.z<.68&&reachError<(body.engage>.3?.31:.21)
-  const close=body.velocity.length()<.18&&body.speed<1.2
-  const active=body.task==='carry'||(body.task==='touch'&&!body.touched&&close&&canReach)
-  this.handWeight??=[body.engage,0]
-  body.engage=clamp(this.spring('handWeight',active?1:0,16,1,dt),0,1)
-  if(body.engage<1e-5&&!active)body.engage=0
-  const front=clamp((local.z+.11)/.28,0,1)
-  this.intentWeight=front*front*(3-2*front)
-  const carry=V(-.19,1.21-.07*this.fatigue,.33)
-  const reach=local.clone().sub(carry),excess=Math.max(0,reach.length()-.32)
-  if(excess&&body.task==='carry')reach.setLength(.32+.16*Math.tanh(excess/.16))
-  const wish=carry.addScaledVector(reach,this.intentWeight)
-  if(body.task!=='carry')wish.sub(shoulder).clampLength(0,.93).add(shoulder)
-  body.hand.lerp(wish,1-Math.exp(-dt*20))
+  if(body.grasp){
+   this.intentWeight=body.grasp.reach(body,local,shoulder,dt)
+  }else{
+   const reachError=shoulder.distanceTo(target(local).wrist)-body.model.lengths[0].reduce((a,b)=>a+b)
+   const canReach=local.z>.07&&local.z<.68&&reachError<(body.engage>.3?.31:.21)
+   const close=body.velocity.length()<.18&&body.speed<1.2
+   const active=body.task==='carry'||(body.task==='touch'&&!body.touched&&close&&canReach)
+   this.handWeight??=[body.engage,0]
+   body.engage=clamp(this.spring('handWeight',active?1:0,16,1,dt),0,1)
+   if(body.engage<1e-5&&!active)body.engage=0
+   const front=clamp((local.z+.11)/.28,0,1)
+   this.intentWeight=front*front*(3-2*front)
+   const carry=V(-.19,1.21-.07*this.fatigue,.33)
+   const reach=local.clone().sub(carry),excess=Math.max(0,reach.length()-.32)
+   if(excess&&body.task==='carry')reach.setLength(.32+.16*Math.tanh(excess/.16))
+   const wish=carry.addScaledVector(reach,this.intentWeight)
+   if(body.task!=='carry')wish.sub(shoulder).clampLength(0,.93).add(shoulder)
+   body.hand.lerp(wish,1-Math.exp(-dt*20))
+  }
   const aim=local.clone().addScaledVector(body.velocity.clone().applyAxisAngle(up,-body.heading),.14)
   // A walking waypoint is a direction, not a nearby object to stare at.
+  if(body.grasp?.held)aim.lerp(V(0,1.55,1),body.grasp.settle)
   const walk=body.task==='walk'
   if(walk){
    const direction=body.velocity.clone().applyAxisAngle(up,-body.heading)
@@ -96,6 +101,7 @@ export class Dynamics{
  pose(body,f,ref,dt){
   const model=body.model
   f.engage=body.engage
+  f.pad=body.grasp?.pad
   if(body.task!=='carry')f.right=body.right.step(body,dt,-1)
   // Hip yaw saturates well before full stride. Use the actual foot
   // separation for thoracic counter-rotation, independent of that limit.
@@ -107,11 +113,11 @@ export class Dynamics{
   ref[3]*=f.engage;ref[4]*=f.engage
   ref[2]-=f.roll*.6
   ref[0]+=.035*this.fatigue
-  const low=clamp(1.18-f.ball.y,0,.42)*f.engage
+  const low=clamp(1.18-f.ball.y,0,.42)*f.engage*(1-(body.grasp?.settle??0))
   ref[0]+=low*.91
   f.limit-=low*.36
   ref[4]+=clamp(f.ball.y-1.48,0,.42)*f.engage*.72
-  const wrist=target(f.ball).wrist,L=model.lengths[0].reduce((a,b)=>a+b)
+  const wrist=target(f.ball,f.pad).wrist,L=model.lengths[0].reduce((a,b)=>a+b)
   const prior=this.q??ref
   const scale=[.055,.22,.09,.21,.15]
   // Penalize disturbances in the resulting chest frame, after pelvis

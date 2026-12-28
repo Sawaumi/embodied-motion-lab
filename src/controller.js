@@ -253,7 +253,7 @@ export class Pursuit extends Chase{
   if(this.ball.x!==this.last.x||this.ball.z!==this.last.z)this.stopTrial=null
   if(!this.stopTrial){
    this.planner.halt=null
-   if(this.quiet>=.04&&this.quiet<.04+dt&&this.speed>.6&&
+   if(!this.grasp&&this.quiet>=.04&&this.quiet<.04+dt&&this.speed>.6&&
       this.ball.clone().sub(this.center).dot(axis(this.heading))<.95)this.beginStop()
   }
   super.update(dt)

@@ -1,3 +1,4 @@
+import {graspTrace} from './grasp-trace.js'
 import {mountMomentum} from './momentum-ui.js'
 import {Whole} from './whole.js'
 import {Embodied} from './embodied.js'
@@ -5,7 +6,7 @@ import {Pursuit} from './controller.js'
 import {Chase} from './chase.js'
 
 export function mountChase(env){
- const {v6,v7}=env
+ const {v6,v7,v8}=env
  const {pursuit,T,scene,model,rig,ground,grid,body,cam,orbit,renderer,canvas,ball,glow,halo,spot,drop,apply,disk,shadows,pads,landing,mass,projection,pressure,plumb,gap,traces,future}=env
  const V=(...a)=>new T.Vector3(...a),$=s=>document.querySelector(s)
  halo.material.depthTest=false;halo.renderOrder=9
@@ -70,10 +71,16 @@ export function mountChase(env){
   $('#tip').innerHTML=`<div class="trial"><label><span id="speedLabel">球速</span><input type="range" id="runSpeed" min=".25" max="2" value="1.75" step=".05"><output id="requested">1.75 m/s</output></label><button id="pull">拉远 0.8 m</button><span id="moveHint">拖球或 WASD 自由移动 · Shift 加速</span></div>`
   $('#runSpeed').oninput=e=>{
    runSpeed=+e.target.value
+   if(c.grasp)c.grasp.pace=runSpeed
    $('#requested').textContent=runSpeed.toFixed(2)+' m/s'
   }
   $('#pull').onclick=()=>{
    c.stopTrial=null
+   if(c.grasp){
+    placeAhead(4.5)
+    if(paused)toggle()
+    return
+   }
    if(task==='walk'){
     auto(false)
     c.ball.copy(c.center).setY(1.26).addScaledVector(V(Math.sin(c.heading),0,Math.cos(c.heading)),3)
@@ -84,7 +91,7 @@ export function mountChase(env){
    c.ball.z+=.8*Math.cos(brisk?0:c.heading)
   }
  }
- let task='touch',comfort=1
+ let task=v8?'grasp':'touch',comfort=1,objectHeight=1.26
  if(v7){
   $('#tip').insertAdjacentHTML('beforebegin','<div class="tasks"><button id="walkTask">自由步行</button><button id="touchTask" class="active">接近触球</button><span id="taskHint"></span></div>')
   $('#altControl').insertAdjacentHTML('afterend','<label id="comfortControl">上身稳定<input id="comfort" type="range" min=".25" max="2" step=".05" value="1"><output id="comfortValue">1.00×</output></label>')
@@ -98,9 +105,22 @@ export function mountChase(env){
   $('header h1').textContent='步行与触球'
   document.title='步行与触球 · 动作实验室 07'
  }
+ if(v8){
+  document.title='走近与抓取 · 动作实验室 08'
+  $('header small').textContent='MOTION LAB　/　08'
+  $('header h1').textContent='走近与抓取'
+  $('#momentum').textContent='V7 对照'
+  $('#momentum').onclick=()=>location.href='v7.html'
+  $('#touchTask').classList.toggle('active',false)
+  $('#touchTask').insertAdjacentHTML('afterend','<button id="graspTask" class="active">抓到身旁</button>')
+  $('#graspTask').onclick=()=>selectTask('grasp')
+  $('header h1').insertAdjacentHTML('afterend','<div id="graspResult"></div>')
+ }
+ const trace=v8?graspTrace($('header'),$):null
  function selectTask(kind){
   if(task===kind)return
   task=kind
+  if(v8)$('#graspTask').classList.toggle('active',kind==='grasp')
   $('#walkTask').classList.toggle('active',kind==='walk')
   $('#touchTask').classList.toggle('active',kind==='touch')
   reset()
@@ -109,10 +129,10 @@ export function mountChase(env){
  function auto(on){
   brisk=on
   if(!on&&c)c.paceCommand=null
-  $('#brisk').textContent=task==='walk'?(on?'停步':'连续步行'):on?'停球':pursuit?'侧面追球':'侧面快走'
+  $('#brisk').textContent=task==='grasp'?'近处抓取':task==='walk'?(on?'停步':'连续步行'):on?'停球':pursuit?'侧面追球':'侧面快走'
   $('#brisk').classList.toggle('active',on)
  }
- let prev,acc=0,c,view=0,paused=false,show=true,drag=null,tap=null
+ let prev,acc=0,c,view=v8?2:0,paused=false,show=true,drag=null,tap=null
  const keys=new Set(),up=V(0,1,0)
  const ray=new T.Raycaster(),plane=new T.Plane(),offset=V()
  const focus=V(),views=[V(-3.6,3.55,4.4),V(-4.75,1.3,0),V(0,6,.02),V(0,2.3,5)]
@@ -120,16 +140,31 @@ export function mountChase(env){
  function setView(){
   orbit.target.copy(focus)
   cam.position.copy(focus).add(views[view])
+  fitGoal(c.center,c.ball)
   orbit.update()
+ }
+ // Frame both ends of the approach, keeping user orbit and dolly intact.
+ function fitGoal(center,object,dt){
+  if(!v8)return
+  const width=2*Math.tan(cam.fov*Math.PI/360)*cam.aspect*4.75
+  const span=object.clone().sub(center).setY(0).length()
+  const zoom=c.grasp?Math.min(.88,width/(span*1.27+1.28)):1
+  cam.zoom+=(zoom-cam.zoom)*(dt==null?1:1-Math.exp(-dt*6))
+  cam.updateProjectionMatrix()
  }
  function toggle(){
   paused=!paused
   $('#pause').textContent=paused?'继续':'暂停'
  }
+ function placeAhead(distance){
+  const f=V(Math.sin(c.heading),0,Math.cos(c.heading))
+  aim(c.center.clone().addScaledVector(f,distance).add(V(-.23*f.z,0,.23*f.x)))
+  c.ball.y=objectHeight
+ }
  function reset(){
   auto(false)
   prev=null;acc=0;pullOffset=0
-  c=v7?new Whole(body,{braking,task,comfort}):v6?new Embodied(body,{braking}):pursuit?new Pursuit(body,{braking}):new Chase(body)
+  c=v7?new Whole(body,{braking,task,comfort,pace:runSpeed}):v6?new Embodied(body,{braking}):pursuit?new Pursuit(body,{braking}):new Chase(body)
   if(v7){
    const walk=task==='walk'
    if(walk){c.ball.copy(c.center).setY(1.26);c.last.copy(c.ball)}
@@ -140,12 +175,28 @@ export function mountChase(env){
    $('#pull').textContent=walk?'前进 3 m':'拉远 0.8 m'
    $('#taskHint').textContent=walk?'点地面指定终点 · 双臂自然摆动':'点地面或拖球 · 触及后自动松手'
    $('#metricLabel').textContent=walk?'距终点':'手球间距'
+   if(v8){
+    $('#graspResult').hidden=!c.grasp
+    $('#runSpeed').min=c.grasp ? .45 : .25
+    if(c.grasp){
+     runSpeed=Math.max(.45,runSpeed)
+     $('#runSpeed').value=runSpeed
+     $('#requested').textContent=runSpeed.toFixed(2)+' m/s'
+     placeAhead(4.5)
+     $('#speedLabel').textContent='期望步速'
+     $('#pull').textContent='前方 4.5 m'
+     $('#taskHint').textContent='点地面换目标 · 拖球可打断接近'
+     $('#moveHint').textContent='WASD 移球 · Shift 加速'
+     $('#metricLabel').textContent='抓取间距'
+    }
+   }
   }
   c.update(1/120)
   keys.clear()
   focus.set(0,.65,.25)
+  if(c.grasp)focus.lerp(c.ball,.5).setY(.59)
   setView()
-  $('#alt').value=c.ball.y
+  $('#alt').value=c.grasp?objectHeight:c.ball.y
   if(paused)toggle()
  }
  orbit.maxPolarAngle=1.46
@@ -153,6 +204,11 @@ export function mountChase(env){
  reset()
  $('#home').onclick=reset
  $('#brisk').onclick=()=>{
+  if(c.grasp){
+   placeAhead(.47)
+   if(paused)toggle()
+   return
+  }
   if(brisk){
    auto(false)
    if(pursuit)c.beginStop()
@@ -167,15 +223,25 @@ export function mountChase(env){
  $('#pause').onclick=toggle
  $('#view').onclick=()=>{view=(view+1)%views.length;setView()}
  $('#show').onclick=e=>{show=!show;e.target.classList.toggle('active',show)}
- $('#alt').oninput=e=>c.ball.y=+e.target.value
+ $('#alt').oninput=e=>{
+  if(c.grasp){
+   objectHeight=+e.target.value
+   if(c.grasp.held)placeAhead(4.5)
+  }
+  c.ball.y=+e.target.value
+ }
  function cast(e){
   const r=canvas.getBoundingClientRect()
   ray.setFromCamera(new T.Vector2(2*(e.clientX-r.left)/r.width-1,1-2*(e.clientY-r.top)/r.height),cam)
  }
  function aim(p){
+  if(c.grasp?.held){
+   c.grasp.release()
+   c.ball.y=objectHeight
+  }
   if(pursuit)c.stopTrial=null
   if(brisk)auto(false)
-  const delta=p.clone().sub(c.center).setY(0).clampLength(0,4.5)
+  const delta=p.clone().sub(c.center).setY(0).clampLength(0,c.grasp?8:4.5)
   c.ball.x=c.center.x+delta.x;c.ball.z=c.center.z+delta.z
  }
  canvas.addEventListener('pointerdown',e=>{
@@ -241,6 +307,7 @@ export function mountChase(env){
   if(brisk&&task==='walk')c.walkAt(runSpeed)
   else if(brisk)c.ball.z+=dt*runSpeed
   prev={pose:c.pose,center:c.center.clone(),heading:c.heading,ball:c.last.clone(),feet:c.feet,load:c.load}
+  if(c.grasp)c.grasp.dragging=drag!==null
   c.update(dt)
  }
  let last=0
@@ -287,11 +354,12 @@ export function mountChase(env){
     target.copy(ball.position);target.x+=.18;target.z-=.22
     focus.copy(target.setY(.67))
    }else{
-    target.copy(display).lerp(ball.position,.36).setY(.67)
+    target.copy(display).lerp(ball.position,c.grasp ? .5 : .36).setY(c.grasp ? .59 : .67)
     focus.lerp(target,1-Math.exp(-dt*rate*6))
    }
    cam.position.add(focus.clone().sub(orbit.target));orbit.target.copy(focus)
   }
+  if(!paused&&drag===null)fitGoal(display,ball.position,dt*rate)
   orbit.update()
   // Solve orientations in the body frame before applying world heading.
   root.position.setScalar(0);root.rotation.y=0
@@ -299,10 +367,17 @@ export function mountChase(env){
   bonesList.forEach((bone,i)=>bone.quaternion.slerpQuaternions(a[i],b[i],alpha))
   rig.Hips.position.fromArray(before.pose.q).lerp(tracking.fromArray(c.pose.q),alpha).multiplyScalar(100)
   root.position.copy(display);root.rotation.y=before.heading+(c.heading-before.heading)*alpha
+  // Preserve the contact on interpolated display frames, including pause.
+  if(c.grasp?.held&&before.pose.offset){
+   ball.position.copy(c.pose.offset).applyQuaternion(rig.RightHand.getWorldQuaternion(new T.Quaternion()))
+    .add(rig.RightHand.getWorldPosition(V()))
+  }
   // Keep an effectively infinite reference floor for long pursuit runs.
   for(const axis of ['x','z'])ground.position[axis]=grid.position[axis]=Math.round(display[axis]/10)*10
+  trace?.(c,show,cam,canvas)
   if(v7){
-   for(const obj of [ball,halo,glow,drop])obj.visible=task==='touch'
+   for(const obj of [ball,halo,glow,drop])obj.visible=task!=='walk'
+   if(c.grasp?.held)halo.visible=drop.visible=false
    spot.visible=task==='touch'||!brisk
    $('#pull').disabled=task==='walk'&&brisk
   }
@@ -347,6 +422,14 @@ export function mountChase(env){
     if(task==='walk'){
      const dist=display.clone().sub(c.ball).setY(0).length()
      $('#miss').textContent=brisk?'连续':dist<.12?'已到达':dist.toFixed(2)+' m'
+    }else if(c.grasp){
+     const g=c.grasp
+     const intent=g.done?'持稳':g.held?'抓牢 · 收至身旁':c.engage>.08?'预伸手':c.speed<.1?'准备接近':'接近'
+     $('#phase').textContent=intent+' · '+$('#phase').textContent
+     $('#miss').textContent=g.held?'已抓住':c.miss<.1?Math.ceil(c.miss*1000)+' mm':c.miss.toFixed(2)+' m'
+     $('#graspResult').textContent=g.held?
+      '抓取时 '+g.contact.speed.toFixed(2)+' m/s　·　抓后前移 '+Math.round(c.center.clone().sub(g.contact.center).dot(g.direction)*100)+' cm':
+      '伸手权重 '+Math.round(c.engage*100)+'%　·　目标高度 '+c.ball.y.toFixed(2)+' m'
     }else{
      if(c.touched)$('#miss').textContent=Math.round(c.miss*100)+' cm'
      const intent=c.touched?(c.engage>.08?'已触及 · 收手':'已触及 · 放松'):c.engage>.1?'伸手':'接近'
@@ -372,7 +455,7 @@ export function mountChase(env){
   $('#loads').textContent=(100-right)+' / '+right+' %'
   $('#left').style.width=100-right+'%'
   }
-  $('#height').textContent=c.ball.y.toFixed(2)+' m'
+  $('#height').textContent=(c.grasp?objectHeight:c.ball.y).toFixed(2)+' m'
   renderer.render(scene,cam)
  })
 }

@@ -171,7 +171,7 @@ export class Chase{
    // Heel rise follows hip travel. Lifting early shortens the loaded
    // leg while the other foot is still reaching for the ground.
    const trailing=this.center.clone().sub(feet[1-j]).dot(forward(this.heading))
-   const lift=this.task==='walk'&&!s.pivot?(.32+.68*ease((trailing/Math.max(.2,s.span)-.31)/.36)):1
+   const lift=(this.task==='walk'||this.grasp)&&!s.pivot?(.32+.68*ease((trailing/Math.max(.2,s.span)-.31)/.36)):1
    angles[1-j]+=roll*lift
    const out=clamp(Math.max(this.startRoll,s.length*(this.dynamics?.72:.57)),0,this.dynamics?1.04:.77)
    const rollTime=clamp(t/s.transfer,0,1)

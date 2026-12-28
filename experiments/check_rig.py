@@ -146,6 +146,7 @@ elif '--v4' in sys.argv:
  }
  assert(soleError<.0001)
 '''+post[post.index(' process.exitCode=0'):]
+if '--v8' in sys.argv: sys.argv.append('--v7')
 if '--v7' in sys.argv:
  sole_checks=post[:post.index('function run()')]
  sys.argv.append('--v6')
@@ -229,6 +230,54 @@ function apply(p){
 '''+post.replace('process.exitCode=0', '''console.log('skin error mm',soleError*1000,'poses',sampled)
  assert(sampled>100&&soleError<.0001)
  process.exitCode=0''')
+if '--v8' in sys.argv:
+ src='const GRASP=true;'+src
+ post=post.replace("function run(){",'''function run(){
+ let clock=1,heldFrames=0,offset,drift=0
+ for(let i=0;i<440;i++){
+  drawLive(clock+=[7,11,21,18][i%4])
+  scene.updateMatrixWorld(true)
+  if($('#miss').textContent!=='已抓住'){
+   assert(Math.abs(ball.position.z-4.54)<1e-6)
+   continue
+  }
+  const rel=ball.position.clone().sub(pos(rig.RightHand)).applyQuaternion(rot(rig.RightHand).invert())
+  if(++heldFrames<3)continue
+  offset??=rel
+  drift=Math.max(drift,rel.distanceTo(offset))
+ }
+ console.log('attachment',offset,heldFrames,'drift mm',drift*1000)
+ assert(heldFrames>100&&drift<1e-6)
+ assert($('#phase').textContent.includes('持稳'))
+ for(const finger of ['Thumb','Index','Middle','Ring','Pinky']){
+  const dist=[1,2,3,4].map(i=>Math.round(1000*pos(rig['RightHand'+finger+i]).distanceTo(ball.position)))
+  console.log(finger,dist)
+ }
+ const nearest={}
+ scene.traverse(mesh=>{
+  if(!mesh.isSkinnedMesh)return
+  const {skinIndex,skinWeight}=mesh.geometry.attributes
+  for(let i=0;i<skinIndex.count;i++){
+   const j=[0,1,2,3].find(j=>skinWeight.getComponent(i,j)>.45)
+   if(j==null)continue
+   const bone=mesh.skeleton.bones[skinIndex.getComponent(i,j)].name
+   if(!bone.includes('RightHand'))continue
+   const p=mesh.getVertexPosition(i,V()).applyMatrix4(mesh.matrixWorld)
+   const key=bone.replace('mixamorigRightHand','').replace(/[0-9]/g,'')||'palm'
+   nearest[key]=Math.min(nearest[key]??Infinity,Math.round(1000*(p.distanceTo(ball.position)-R)))
+  }
+ })
+ console.log('finger surface gap mm',nearest)
+ assert.equal(Object.keys(nearest).length,6)
+ assert(Object.values(nearest).every(gap=>Math.abs(gap)<=4))
+ $('#brisk').onclick()
+ for(let i=0;i<160;i++)drawLive(clock+=13)
+ assert($('#phase').textContent.includes('持稳'))
+ $('#pull').onclick()
+ drawLive(clock+=16)
+ assert.notEqual($('#miss').textContent,'已抓住')
+ $('#touchTask').onclick()
+ ''')
 with tempfile.TemporaryDirectory() as root:
  p=Path(root)/'ui.cjs'
  subprocess.run(['build-tools/package/esbuild.exe','--loader=js','--bundle','--platform=node','--alias:three=./build-tools/package/build/three.module.js','--outfile='+str(p)],input=(pre+src+post).encode(),check=True)

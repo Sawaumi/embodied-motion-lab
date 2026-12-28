@@ -76,7 +76,7 @@ new GLTFLoader().parse(glb.buffer,'',({scene:model})=>{
  model.updateMatrixWorld(true)
  const pursuit=typeof PURSUIT!=='undefined'&&PURSUIT
  if(pursuit||continuous&&['#live','#v5'].includes(globalThis.location?.hash)){
-  mountChase({v7:typeof WHOLE!=='undefined'&&WHOLE,v6:typeof EMBODIED!=='undefined'&&EMBODIED,pursuit,T,scene,model,rig,ground,grid,body:makeModel(origin),cam,orbit,renderer,canvas,ball,glow,halo,spot,drop,apply,disk,shadows,pads,landing,mass,projection,pressure,plumb,gap,traces,future})
+  mountChase({v8:typeof GRASP!=='undefined'&&GRASP,v7:typeof WHOLE!=='undefined'&&WHOLE,v6:typeof EMBODIED!=='undefined'&&EMBODIED,pursuit,T,scene,model,rig,ground,grid,body:makeModel(origin),cam,orbit,renderer,canvas,ball,glow,halo,spot,drop,apply,disk,shadows,pads,landing,mass,projection,pressure,plumb,gap,traces,future})
  }else init()
  $('#loading')?.remove()
 },e=>$('#loading').textContent=e.message)
@@ -129,8 +129,17 @@ function apply(p){
   aim(rig.LeftForeArm,origin.LeftHand.clone().normalize(),p.freeChain.b)
  }
  orient(rig.LeftHand,p.freeChain.hand??Q().setFromEuler(new T.Euler(-.38,0,-1.5,'ZXY')))
- for(const s of sides)for(const finger of ['Index','Middle','Ring','Pinky'])
-  for(let i=1;i<=3;i++)rig[s+'Hand'+finger+i].rotation.z=(s==='Right'?[0,.17,.37,.39]:[0,-.2,-.33,-.28])[i]
+ // Xbot phalanx curl calibrated against the skinned 8 cm sphere contact.
+ const {open=0,grip=0}=p
+ rig.RightHandThumb1.rotation.z=-.5*open+.20*grip
+ for(const finger of ['Index','Middle','Ring','Pinky']){
+  const curl=grip*(finger==='Middle'?1.07:finger==='Index' ? .97 : 1)
+  for(let i=1;i<=3;i++){
+   rig['LeftHand'+finger+i].rotation.z=[0,-.2,-.33,-.28][i]
+   rig['RightHand'+finger+i].rotation.z=
+    [0,.17,.37,.39][i]*(1-open)+[0,.06,.12,.1][i]*open+[0,.29,.34,.23][i]*curl
+  }
+ }
 }
 const mint='#5af3cd',yellow='#ffda6b',colors=['#ffa5cd','#84baff']
 const disk=shadow(0,0,1.4,1.04),shadows=sides.map(()=>shadow(0,0,.27,.5))

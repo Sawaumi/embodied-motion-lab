@@ -169,7 +169,7 @@ function reconstruct(model,f,x,iterations){
  const yaw=clip((f.feet[0].z-f.feet[1].z)*.5,-.21,.21)
  const q=[f.c.x,1.007,f.c.z-.16*lean,.43*lean,yaw,.57*lean,twist,side,clav,lift,elbow,0,0]
  if(f.roll!=null)q.push(f.roll)
- const g=target(f.ball.clone().sub(V(f.c.x,0,f.c.z)))
+ const g=target(f.ball.clone().sub(V(f.c.x,0,f.c.z)),f.pad)
  g.wrist.x+=f.c.x;g.wrist.z+=f.c.z;g.ball=f.ball
  if(f.fixedWrist)g.wrist.copy(f.fixedWrist)
  const t=trunk(q,b),base=V(...q.slice(0,3))
