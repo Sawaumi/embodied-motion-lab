@@ -1,3 +1,13 @@
+import {mountChase} from './live.js'
+import {toeBend,footLength} from './contact.js'
+import {ANKLE} from './walk.js'
+import {adaptiveChoices} from './adaptive.js'
+import {walkingChoices} from './stride.js'
+const continuous=typeof CONTINUOUS!=='undefined'&&CONTINUOUS
+import {strategies} from './follow.js'
+import {smoothHeight,verticalStats} from './vertical.js'
+import {compareEndings,rank} from './finish.js'
+import {measure} from './burden.js'
 import {makeModel,R} from './solver.js'
 import {generate,duration,FPS,path} from './walk.js'
 import * as T from 'three'
@@ -18,7 +28,12 @@ function resetView(){
 }
 function resize(){
  const w=canvas.clientWidth,h=canvas.clientHeight
- renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(w,h,false)
+ if(!w||!h)return
+ // A modest supersample on low-DPI displays. Avoid driving a large
+ // viewport beyond the native pixel count to keep frame time predictable.
+ const ratio=Math.min(devicePixelRatio,2)
+ const extra=continuous?Math.min(1.5,Math.sqrt(2100000/Math.max(1,w*h))):1
+ renderer.setPixelRatio(Math.max(ratio,extra));renderer.setSize(w,h,false)
  cam.fov=2*Math.atan(Math.max(1.08/Math.max(125,h-(h<450?82:116)),1.02/w)*h/4.58)*180/Math.PI
  cam.aspect=w/h;cam.updateProjectionMatrix()
 }
@@ -51,39 +66,77 @@ new GLTFLoader().parse(glb.buffer,'',({scene:model})=>{
  scene.add(model)
  model.traverse(b=>{
   if(b.isBone){const key=b.name.replace('mixamorig','');rig[key]=b;origin[key]=b.position.clone().multiplyScalar(.01)}
+  // The hips travel in skeleton space, outside the cached bind-pose sphere.
+  if(b.isSkinnedMesh)b.frustumCulled=false
   if(b.isMesh){const dark=b.name.includes('Joint');b.material=new T.MeshStandardMaterial({color:dark?0x344252:0xbac9d6,metalness:dark?.52:.24,roughness:dark?.29:.39})}
  })
  model.updateMatrixWorld(true)
  helper=new T.SkeletonHelper(model);helper.material.depthTest=false;helper.material.transparent=true;helper.material.opacity=.88;helper.renderOrder=8;helper.visible=false;scene.add(helper)
  $('#bones').onclick=()=>{helper.visible=!helper.visible;$('#bones').classList.toggle('active',helper.visible)}
- model.updateMatrixWorld(true);init();$('#loading').remove()
+ model.updateMatrixWorld(true)
+ const pursuit=typeof PURSUIT!=='undefined'&&PURSUIT
+ if(pursuit||continuous&&['#live','#v5'].includes(globalThis.location?.hash)){
+  mountChase({v7:typeof WHOLE!=='undefined'&&WHOLE,v6:typeof EMBODIED!=='undefined'&&EMBODIED,pursuit,T,scene,model,rig,ground,grid,body:makeModel(origin),cam,orbit,renderer,canvas,ball,glow,halo,spot,drop,apply,disk,shadows,pads,landing,mass,projection,pressure,plumb,gap,traces,future})
+ }else init()
+ $('#loading')?.remove()
 },e=>$('#loading').textContent=e.message)
 
+// Preserve axial rotation by aligning both the long axis and hinge.
+// Xbot binds its legs along -Y and its arms along +/-X.
+function hinge(a,b,c,chain,hand){
+ const basis=(axis,normal)=>{
+  const x=axis.clone().normalize(),z=x.clone().cross(normal).normalize()
+  return Q().setFromRotationMatrix(new T.Matrix4().makeBasis(x,z.clone().cross(x),z))
+ }
+ const n=chain.a.clone().cross(chain.b).normalize()
+ const bind=hand?V(0,a==='RightArm'?1:-1,0):V(1,0,0)
+ const joint=(child,axis)=>basis(axis,n).multiply(basis(origin[child],bind).invert())
+ orient(rig[a],joint(b,chain.a))
+ const lower=joint(c,chain.b)
+ if(hand){
+  const rel=hand.clone().multiply(lower.clone().invert())
+  const twist=2*Math.atan2(V(rel.x,rel.y,rel.z).dot(chain.b)*Math.sign(rel.w),Math.abs(rel.w))
+  lower.premultiply(Q().setFromAxisAngle(chain.b,.55*clamp(twist,-1.4,1.4)))
+ }
+ orient(rig[b],lower)
+}
 function apply(p){
  const {t,q,chains,g}=p
  rig.Hips.position.set(q[0]*100,q[1]*100,q[2]*100)
  rig.Hips.quaternion.copy(t.hip)
- for(const k of ['Spine','Spine1','Spine2'])rig[k].quaternion.copy(t.turn)
+ for(const [i,k] of ['Spine','Spine1','Spine2'].entries())rig[k].quaternion.copy(t.turns?.[i]??t.turn)
  rig.RightShoulder.quaternion.copy(t.clav);rig.LeftShoulder.rotation.z=-.12
  for(const [i,[a,b,c]] of [['RightArm','RightForeArm','RightHand'],['RightUpLeg','RightLeg','RightFoot'],['LeftUpLeg','LeftLeg','LeftFoot']].entries()){
-  aim(rig[a],origin[b].clone().normalize(),chains[i].a)
-  aim(rig[b],origin[c].clone().normalize(),chains[i].b)
-  orient(rig[c],i?Q():g.hand)
+  if(p.gaze)hinge(a,b,c,chains[i],i?null:g.hand)
+  else{
+   aim(rig[a],origin[b].clone().normalize(),chains[i].a)
+   aim(rig[b],origin[c].clone().normalize(),chains[i].b)
+  }
+  orient(rig[c],i?Q().setFromEuler(new T.Euler(p.angles?.[i-1]??0,p.footYaw?.[i-1]??0,0,'YXZ')):g.hand)
  }
- const gaze=g.ball.clone().sub(pos(rig.Head))
- orient(rig.Head,Q().setFromEuler(new T.Euler(clamp(-Math.atan2(gaze.y,Math.hypot(gaze.x,gaze.z)),-.55,.81),clamp(Math.atan2(gaze.x,gaze.z),-.92,.92),q[7]*.18,'YXZ')))
+ for(const [j,side] of sides.entries())rig[side+'ToeBase'].rotation.x=toeBend(p.angles?.[j]??0)
+ if(p.gaze){
+  const [yaw,pitch,roll]=p.gaze
+  const look=Q().setFromEuler(new T.Euler(pitch,yaw,roll,'YXZ'))
+  rig.Neck.quaternion.copy(Q().slerp(t.rot.clone().invert().multiply(look),.40))
+  orient(rig.Head,look)
+  hinge('LeftArm','LeftForeArm','LeftHand',p.freeChain,p.freeChain.hand)
+ }else{
+  const gaze=g.ball.clone().sub(pos(rig.Head))
+  orient(rig.Head,Q().setFromEuler(new T.Euler(clamp(-Math.atan2(gaze.y,Math.hypot(gaze.x,gaze.z)),-.55,.81),clamp(Math.atan2(gaze.x,gaze.z),-.92,.92),q[7]*.18,'YXZ')))
 
- aim(rig.LeftArm,origin.LeftForeArm.clone().normalize(),p.freeChain.a)
- aim(rig.LeftForeArm,origin.LeftHand.clone().normalize(),p.freeChain.b)
- orient(rig.LeftHand,Q().setFromEuler(new T.Euler(-.38,0,-1.5,'ZXY')))
+  aim(rig.LeftArm,origin.LeftForeArm.clone().normalize(),p.freeChain.a)
+  aim(rig.LeftForeArm,origin.LeftHand.clone().normalize(),p.freeChain.b)
+ }
+ orient(rig.LeftHand,p.freeChain.hand??Q().setFromEuler(new T.Euler(-.38,0,-1.5,'ZXY')))
  for(const s of sides)for(const finger of ['Index','Middle','Ring','Pinky'])
   for(let i=1;i<=3;i++)rig[s+'Hand'+finger+i].rotation.z=(s==='Right'?[0,.17,.37,.39]:[0,-.2,-.33,-.28])[i]
 }
 const mint='#5af3cd',yellow='#ffda6b',colors=['#ffa5cd','#84baff']
 const disk=shadow(0,0,1.4,1.04),shadows=sides.map(()=>shadow(0,0,.27,.5))
 function line(points,color,dash=false){
- const props={color,transparent:true,opacity:.83,dashSize:.025,gapSize:.017,depthTest:false}
- const obj=new T.Line(new T.BufferGeometry().setFromPoints(points),dash?new T.LineDashedMaterial(props):new T.LineBasicMaterial(props))
+ const props={color,transparent:true,opacity:.83,depthTest:false}
+ const obj=new T.Line(new T.BufferGeometry().setFromPoints(points),dash?new T.LineDashedMaterial({...props,dashSize:.025,gapSize:.017}):new T.LineBasicMaterial(props))
  obj.frustumCulled=false;obj.renderOrder=4;scene.add(obj);obj.computeLineDistances()
  return obj
 }
@@ -100,20 +153,143 @@ const pads=colors.map(color=>{const p=mesh(new T.PlaneGeometry(.114,.235),new T.
 const future=line(Array.from({length:61},()=>V()),'#ffac62',true)
 let plan,frames,model,show=true,playing=true,speed=1,time=0,last=0
 const cache=new Map(),label=s=>s.side?'左脚':'右脚'
+const rates={cruise:.26,brisk:.80,rapid:1.75}
+let compared,ranking,vertical,choices,selected,endTime=duration
+function selectPolicy(base){
+ let mode=$('#policy').value||'legacy'
+ const active=mode!=='legacy'
+ $('#finishPanel').hidden=!active||continuous
+ $('#summary').hidden=!active
+ $('#holdPanel').hidden=active
+ $('#heightPanel').hidden=active
+ if(!active)return null
+ if(continuous){
+  const motion=base.plan.mode,rate=rates[motion]
+  const adaptive=k=>k==='auto'||k==='alternative'
+  if(!rate&&adaptive(mode))mode='roll'
+  if(motion==='rapid'&&!adaptive(mode))mode='auto'
+  if(motion==='brisk'&&mode==='reference')mode='prototype'
+  if(!rate&&mode==='vault')mode='long'
+  let current,compare,heading
+  if(adaptive(mode)){
+   const data=base.adaptive??=adaptiveChoices(model,base.plan.dir,rate)
+   if(data.valid.length<2)mode='auto'
+   const alt=data.auto===data.shorter?data.longer:data.shorter
+   current=mode==='auto'?data.auto:alt
+   compare=mode==='auto'?alt:data.auto
+   heading=mode==='auto'?'备选':'自动'
+   if(compare===current){compare=null;heading='—'}
+  }else{
+   if(choices?.source!==base)choices=Object.assign(walkingChoices(model,base),{source:base})
+   current=choices[mode]
+   if(mode==='vault'&&!current.result.plan.vault)mode='long'
+   compare=current.result.plan.vault?choices.long:choices.prototype
+   heading=current.result.plan.vault?'原大步':'平足'
+  }
+  for(const o of all('#policy option')){
+   o.disabled=adaptive(o.value)?(!rate||o.value==='alternative'&&base.adaptive?.valid.length<2):
+    motion==='rapid'||o.value==='reference'&&motion==='brisk'||o.value==='vault'&&!rate
+  }
+  $('#policy').value=mode
+  const stat=(title,fn,n=1)=>'<div class="row"><span>'+title+'</span><span>'+(compare?fn(compare).toFixed(n):'—')+'</span><span>'+fn(current).toFixed(n)+'</span></div>'
+  $('#summary').innerHTML='<div class="row"><span>指标</span><span>'+heading+'</span><span>当前</span></div>'+
+   (adaptive(mode)?stat('单步 cm',c=>rate*c.result.plan.period*100)+stat('步频 步/分',c=>60/c.result.plan.period,0)+stat('双支撑 ms',c=>1000*c.result.plan.transfer,0):'')+
+   stat('脚峰速 m/s',c=>c.swing,2)+stat('侧摆 cm',c=>100*c.sway)+stat('质心起伏 cm',c=>100*c.bounce)+stat('胯起伏 cm',c=>100*c.hip)+
+   stat('肘屈角 °',c=>c.bend)+stat('前倾 °',c=>c.lean)+stat('球前距 cm',c=>c.gap*100)+
+   stat('出力评分',c=>c.score,2)+stat('支撑正功 J',c=>c.work)+stat('步数',c=>c.result.plan.steps.length,0)
+  return current
+ }
+ const finish=$('#finish').value==='rest'
+ if(choices?.original.result.plan!==base.plan||!!choices.original.result.settled!==finish)
+  choices=strategies(model,base,finish)
+ const current=choices[mode]
+ const row=(name,a,b)=>'<div class="row"><span>'+name+'</span><span>'+a+'</span><span>'+b+'</span></div>'
+ const values=(label,get,n=1)=>row(label,get(choices.original).toFixed(n),get(current).toFixed(n))
+ $('#summary').innerHTML=row('全程','原步序','当前')+
+  values('出力评分',c=>c.score,2)+values('支撑正功 J',c=>c.work)+
+  (finish?values('回升下限 J',c=>c.restore)+values('合计 J',c=>c.restore+c.work):'')+
+  values('平均前倾 °',c=>c.lean)+values('球前距 cm',c=>c.gap*100)+
+  values('膝峰值 N·m',c=>c.peak)+values('步数',c=>c.result.plan.steps.length,0)
+ return current
+}
+const heightCache=new WeakMap()
+function heightPair(result){
+ if(!heightCache.has(result)){
+  const base=verticalStats(result),smooth=smoothHeight(model,result)
+  const metrics=measure(model,smooth,{settled:result.settled})
+  const after=metrics&&verticalStats(smooth)
+  heightCache.set(result,{base,smooth,after,metrics})
+ }
+ return heightCache.get(result)
+}
 function select(dir){
- if(!cache.has(dir))cache.set(dir,generate(model,dir))
- ;({plan,frames}=cache.get(dir))
+ const mode=$('#motion').value,key=mode+dir
+ if(!cache.has(key)){
+  const source=mode==='rapid'?{plan:{dir,mode,steps:[]}}:generate(model,dir,mode==='brisk'?'cruise':mode)
+  if(mode==='brisk')source.plan.mode=mode
+  cache.set(key,source)
+ }
+ const base=cache.get(key),hold=$('#hold').value||'base'
+ ranking=null
+ selected=selectPolicy(base)
+ if(!selected&&hold!=='base'){
+  if(compared?.base!==base)compared={base,results:compareEndings(model,base)}
+  ranking=rank(compared.results,Number(hold))
+ }
+ const winner=ranking?.[0]
+ const chosen=selected?.result??winner?.result??base
+ vertical=continuous?{}:heightPair(chosen)
+ const active=!selected&&$('#heightMode').value==='smooth'&&!!vertical.after
+ if(!vertical.after)$('#heightMode').value='base'
+ $('#heightMode').disabled=!vertical.after
+ $('#jumpPeak').disabled=!vertical.base
+ ;({plan,frames}=active?vertical.smooth:chosen)
+ const m=selected?.metrics??(active?vertical.metrics:(winner?.metrics??measure(model,base)))
+ const dz=Math.round(100*((plan.steps.at(-1)?.to.z??0)-(base.plan.steps.at(-1)?.to.z??0)))
+ $('#effort').textContent=!m?'未通过接触或支撑检查':ranking&&!winner?'没有可保持的候选，显示原步序':
+  '运动 '+m.total.toFixed(3)+' · 静止每秒 '+(Number.isFinite(m.terminal)?m.terminal.toFixed(3):'不可行')+(winner?' · 合计 '+(m.total+(Number(hold)?Number(hold)*m.terminal:0)).toFixed(3)+'。末步相对原方案 '+(dz>0?'+':'')+dz+' cm':'。选择时长比较末步方案')
+ endTime=frames.at(-1).t
+ $('#seek').max=frames.length-1
+ $('#next').disabled=!plan.steps.length
+ shown=null
  all('[data-dir]').forEach(b=>b.classList.toggle('active',+b.dataset.dir===dir))
- $('#marks').innerHTML=plan.steps.map(s=>'<i style="background:'+colors[s.side]+';left:'+100*s.lift/duration+'%;width:'+100*(s.land-s.lift)/duration+'%"></i>').join('')
- future.geometry.setFromPoints(Array.from({length:61},(_,i)=>path(i*duration/60,dir)));future.computeLineDistances()
+ $('#marks').innerHTML=plan.steps.map(s=>'<i style="background:'+colors[s.side]+';left:'+100*s.lift/endTime+'%;width:'+100*(s.land-s.lift)/endTime+'%"></i>').join('')
+ future.geometry.setFromPoints(Array.from({length:61},(_,i)=>path(i*duration/60,dir,plan.mode)));future.computeLineDistances()
  time=last=0;play(true)
 }
 function play(run){playing=run;$('#play').textContent=run?'暂停':'播放'}
-function seek(t){time=clamp(t,0,duration);play(false)}
+function seek(t){time=clamp(t,0,endTime);play(false)}
 function init(){
- model=makeModel(origin);select(0)
+ model=makeModel(origin)
+ const review=globalThis.location?.hash==='#review'
+ const demo=globalThis.location?.hash
+ if(continuous){
+  if($('#live'))$('#live').onclick=()=>{location.hash='live';location.reload()}
+  $('#policy').value='auto'
+  $('#motion').value='rapid'
+ }
+ else if(demo==='#follow'||demo==='#rest')$('#policy').value='balanced'
+ if(demo==='#rest')$('#finish').value='rest'
+ if(review)$('#hold').value='1'
+ select(review?-1:0)
+ if(review)seek(5.8)
+ if(demo==='#follow')seek(3.4)
+ if(demo==='#rest')seek(7.7)
+ if(!continuous&&globalThis.location?.hash==='#height'){
+  seek(vertical.base.peak/FPS)
+  $('#heightPanel').scrollIntoView({block:'nearest'})
+ }
+ $('#motion').onchange=()=>{
+  if(continuous&&rates[$('#motion').value])$('#policy').value='auto'
+  select(plan.dir)
+ }
+ $('#jumpPeak').onclick=()=>seek(vertical.base.peak/FPS)
+ $('#finish').onchange=$('#policy').onchange=$('#heightMode').onchange=$('#hold').onchange=()=>{
+  const t=time,run=playing
+  select(plan.dir);time=Math.min(t,endTime);play(run&&time<endTime)
+ }
  all('[data-dir]').forEach(b=>b.onclick=()=>select(+b.dataset.dir))
- $('#play').onclick=()=>{if(time>=duration)time=0;play(!playing)}
+ $('#play').onclick=()=>{if(time>=endTime)time=0;play(!playing)}
  $('#reset').onclick=()=>{time=0;play(true)}
  $('#next').onclick=()=>seek(Math.ceil((plan.steps.find(s=>s.lift>time+.01)??plan.steps[0]).lift*FPS)/FPS)
  $('#seek').oninput=e=>seek(e.target.value/FPS)
@@ -148,17 +324,25 @@ function overhead(f,i,s){
  c.font='11px sans-serif';c.fillStyle='#9eafbe';c.fillText('↑ 前',8,16)
  for(const [j,p] of f.feet.entries()){
   const load=j?1-f.r:f.r
+  if(f.patches){
+   const patch=f.patches[j]
+   if(patch){
+    path2([...patch,patch[0]],colors[j],1.5)
+    c.globalAlpha=.18+.65*load;c.fillStyle=colors[j];c.fill();c.globalAlpha=1
+   }
+  }else{
   c.globalAlpha=.18+.65*load;c.fillStyle=colors[j];c.fillRect(X(p.x+.055),Y(p.z+.164),.11*k,.228*k)
   c.globalAlpha=1;path2(rect(p),colors[j])
+  }
   c.fillStyle=colors[j];c.textAlign='center';c.fillText(j?'左':'右',X(p.x),Y(p.z-.064)+13)
  }
  c.textAlign='left'
- if(f.t<s.land){c.setLineDash([4,3]);path2(rect(s.to),'white',1.5);c.setLineDash([])}
+ if(s&&f.t<s.land){c.setLineDash([4,3]);path2(rect(s.to),'white',1.5);c.setLineDash([])}
  const history=frames.slice(max0(i-38),i+1)
- path2(history.map(v=>v.check),yellow+'88',1.5);path2(history.map(v=>v.pose.com),mint+'99',1.5)
- path2([f.c,f.check],'#d1dcdf')
+ path2(history.map(v=>v.actualPressure??v.check),yellow+'88',1.5);path2(history.map(v=>v.pose.com),mint+'99',1.5)
+ path2([f.c,(f.actualPressure??f.check)],'#d1dcdf')
  c.fillStyle=mint;c.beginPath();c.arc(X(f.c.x),Y(f.c.z),5,0,Math.PI*2);c.fill()
- c.save();c.translate(X(f.check.x),Y(f.check.z));c.rotate(.7854);c.fillStyle=yellow;c.fillRect(-4,-4,8,8);c.restore()
+ c.save();c.translate(X((f.actualPressure??f.check).x),Y((f.actualPressure??f.check).z));c.rotate(.7854);c.fillStyle=yellow;c.fillRect(-4,-4,8,8);c.restore()
 }
 const max0=x=>Math.max(0,x)
 function plot(i){
@@ -172,27 +356,75 @@ function plot(i){
  c.fillStyle='white';c.fillRect(i*w/(frames.length-1),0,1.5,h)
 }
 let shown
+function drawHeight(i){
+ const {w,h,c}=draw('#verticalChart')
+ const {base,after}=vertical
+ if(!base){$('#verticalReadout').textContent='变高支撑越界';return}
+ const scale=(h/2-2)/Math.max(.1,...base.accel.map(Math.abs),...(after?.accel??[]).map(Math.abs))
+ c.fillStyle='#384550';c.fillRect(0,h/2,w,1)
+ for(const [stats,color] of [[base,'#9aa8b7'],[after,mint]]){
+  if(!stats)continue
+  c.beginPath();c.strokeStyle=color
+  stats.accel.forEach((a,j)=>c.lineTo(w*j/(frames.length-1),h/2-a*scale))
+  c.stroke()
+ }
+ c.fillStyle='white';c.fillRect(i*w/(frames.length-1),0,1.5,h)
+ const selected=$('#heightMode').value==='smooth'?after:base
+ $('#verticalReadout').textContent=after?'当前 '+selected.accel[i].toFixed(2)+' m/s²':'平滑方案未通过复核'
+}
 function ui(f,i,s){
- $('#seek').value=i;$('#stamp').textContent=f.t.toFixed(2)+' / 7.50 s'
- $('#phase').textContent=f.phase
+ if(!selected)drawHeight(i)
+ $('#seek').value=i;$('#stamp').textContent=f.t.toFixed(2)+' / '+endTime.toFixed(2)+' s'
+ const rolling=f.angles?.findIndex((a,j)=>f.patches[j]&&Math.abs(a)>.01)
+ $('#phase').textContent=rolling>=0?(rolling?'左':'右')+(f.angles[rolling]>0?'前掌':'脚跟')+'接触':f.phase
+ if(plan.vault&&f.t>=plan.steps[0].lift&&f.t<plan.steps.at(-1).land){
+  const both=f.patches.every(Boolean)
+  const dz=f.pose.com.z-f.actualPressure.z
+  $('#phase').textContent=both?'前脚接重':Math.abs(dz)<.025?'越过支点':dz<0?'支撑上升':rolling>=0?'后脚提踵':'向前下落'
+ }
  const r=Math.round(f.r*100)
  $('#l').textContent=100-r+'%';$('#r').textContent=r+'%';$('#left').style.width=100-f.r*100+'%'
- $('#contact').textContent=(f.err[0]<.002?'右腕到位':'偏差 '+Math.round(f.err[0]*1000)+' mm')+' · 前倾 '+Math.round(f.x[0]*57.296)+'°'
- if(shown!==s){
+ $('#contact').textContent=(f.err[0]<.002?'右腕到位':'偏差 '+Math.round(f.err[0]*1000)+' mm')+' · 前倾 '+Math.round(f.x[0]*57.296)+'°'+(f.angles?' · 前掌弯曲 '+Math.round(Math.abs(toeBend(Math.max(...f.angles)))*57.296)+'°':'')
+ if(!s&&shown!==s){
   shown=s
-  $('#step').textContent=label(s)+'向前 '+Math.round((s.to.z-s.from.z)*100)+' cm'
+  $('#step').textContent='双脚固定'
+  $('#count').textContent='0 步'
+  $('#detail').textContent='目标在可达范围内，保持原地支撑。'
+  $('#rankTitle').textContent='无需迈步'
+  $('#rank').replaceChildren()
+ }else if(shown!==s){
+  shown=s
+  $('#step').textContent=label(s)+(s.to.z<s.from.z?'向后 ':'向前 ')+Math.round(Math.abs(s.to.z-s.from.z)*100)+' cm'
   $('#count').textContent='第 '+(plan.steps.indexOf(s)+1)+' / '+plan.steps.length+' 步'
   const dx=s.to.x-s.from.x
   $('#detail').innerHTML='离地 '+s.lift.toFixed(2)+' s　落地 '+s.land.toFixed(2)+' s<br>横移'+(Math.abs(dx)<.005?' 0':dx>0?' 向左 '+Math.round(dx*100):' 向右 '+Math.round(-dx*100))+' cm　抬脚 '+Math.round(s.height*100)+' cm'
-  $('#rank').innerHTML=[0,2,1].map(j=>'<div class="'+(j===s.side+1?'won':'')+'">'+['原地','右步','左步'][j]+'<b>'+s.scores[j].toFixed(3)+'</b></div>').join('')
+  if(continuous){
+   const prev=plan.steps.slice(0,plan.steps.indexOf(s)).reverse().find(v=>v.side!==s.side)
+   const span=Math.abs(s.to.z-(prev?.to??plan.start[1-s.side]).z)
+   const travel=Math.abs(s.to.z-s.from.z)
+   $('#step').textContent=label(s)+(s.to.z<s.from.z?'后退':'前进')+' · 单步 '+Math.round(span*100)+' cm'
+   $('#detail').innerHTML+=' <br>同脚移动 '+Math.round(travel*100)+' cm · '+(travel/footLength).toFixed(1)+' 脚长'
+  }
+  if(selected){
+   $('#rankTitle').textContent='当前方案 · 平均肘屈角 '+selected.bend.toFixed(1)+'°'
+   $('#rank').innerHTML='<div>手臂<b>'+selected.metrics.sums[0].toFixed(2)+'</b></div><div>躯干<b>'+selected.metrics.sums[1].toFixed(2)+'</b></div><div>膝部<b>'+selected.knee.toFixed(2)+'</b></div>'
+  }else{
+  const final=ranking?.length&&s===plan.steps.at(-1)
+  $('#rankTitle').textContent=final?'末步候选 · 平滑前评分':'决策时的候选代价'
+  $('#rank').innerHTML=final?ranking.slice(0,3).map(({result,cost},i)=>{
+   const step=result.plan.steps.at(-1)
+   return '<div class="'+(i?'':'won')+'">'+Math.round((step.to.z-step.from.z)*100)+' cm · '+Math.round(step.load*100)+'%<b>'+cost.toFixed(3)+'</b></div>'
+  }).join(''):[0,2,1].map(j=>'<div class="'+(j===s.side+1?'won':'')+'">'+['原地','右步','左步'][j]+'<b>'+s.scores[j].toFixed(3)+'</b></div>').join('')
+  }
  }
  overhead(f,i,s);plot(i)
 }
 function frame(ms){
  if(playing&&last)time+=Math.min(.08,(ms-last)*.001)*speed
- if(time>=duration){time=duration;play(false)}
+ if(time>=endTime){time=endTime;play(false)}
  last=ms
- const i=Math.round(time*FPS),f=frames[i],s=plan.steps.find(v=>v.land+.32>f.t)||plan.steps.at(-1)
+ const i=Math.round(time*FPS),f=frames[i]
+ const s=plan.steps.find(v=>v.land+(plan.support?0:.32)>f.t)||plan.steps.at(-1)
  apply(f.pose)
  const focus=V(f.ball.x+.22,.94,f.ball.z-.32)
  cam.position.add(focus.clone().sub(orbit.target));orbit.target.copy(focus);orbit.update()
@@ -201,16 +433,19 @@ function frame(ms){
  drop.geometry.setFromPoints([f.ball,spot.position]);drop.computeLineDistances();drop.frustumCulled=false
  disk.position.set(f.c.x,.006,f.c.z)
  f.feet.forEach((p,j)=>{
-  shadows[j].position.set(p.x,.007,p.z+.05);shadows[j].material.opacity=1-7*(p.y-.092)
-  pads[j].position.set(p.x,.009,p.z+.05);pads[j].material.opacity=.72*(j?1-f.r:f.r)
+  shadows[j].position.set(p.x,.007,p.z+.05);shadows[j].material.opacity=1-7*(p.y-ANKLE)
+  const q=f.reaction?.[j]
+  pads[j].scale.setScalar(f.reaction ? .13 : 1)
+  pads[j].position.set(q?.x??p.x,.009,q?.z??(p.z+.05));pads[j].material.opacity=.72*(j?1-f.r:f.r)
  })
  mass.position.copy(f.pose.com);projection.position.copy(f.c);projection.position.y=.018
- pressure.position.copy(f.check);pressure.position.y=.024
+ pressure.position.copy((f.actualPressure??f.check));pressure.position.y=.024
  plumb.geometry.setFromPoints([mass.position,projection.position]);plumb.computeLineDistances()
  gap.geometry.setFromPoints([projection.position,pressure.position])
- landing.geometry.setFromPoints(rect(s.to));landing.visible=show&&f.t<s.land
+ if(s)landing.geometry.setFromPoints(rect(s.to))
+ landing.visible=show&&!!s&&f.t<s.land
  traces.forEach((o,j)=>o.geometry.setFromPoints(Array.from({length:39},(_,k)=>{
-  const a=frames[max0(i-k)];return (j?a.check:a.c).clone().setY(.012)
+  const a=frames[max0(i-k)];return (j?(a.actualPressure??a.check):a.c).clone().setY(.012)
  })))
  for(const o of [mass,projection,pressure,plumb,gap,...traces,...pads,drop,spot,halo,future])o.visible=show
  ui(f,i,s);renderer.render(scene,cam)

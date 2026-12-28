@@ -1,0 +1,69 @@
+main.live{display:block;height:100dvh;min-height:0}
+.live section{height:100%;width:100%}
+.live aside,.live footer{display:none}
+.live header{pointer-events:none;align-items:flex-start;gap:10px}
+.live header button,.live #tools{pointer-events:auto}
+.live #tools{bottom:16px;margin:auto;max-width:740px;display:grid;background:#101b28ed;padding:14px 17px;border:1px solid #344958;border-radius:14px;gap:11px}
+.live .metrics{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.live .metrics span{font-size:12px;color:#a9bbcb}
+.live .metrics b{display:block;margin-top:2px;color:#f1f6f9;font-size:16px;font-weight:550}
+.live .controls{display:flex;align-items:center;gap:7px}
+.live label{display:flex;align-items:center;gap:8px;font-size:12px;flex:1;min-width:0;white-space:nowrap}
+.live input{width:100%;height:22px;min-width:34px}
+.live .bar{height:5px;margin:0}
+.live #phase{margin:5px 0;display:block;font-size:13px}
+.live #tip{font-size:12px;color:#b7cad9;line-height:1.6}
+.live .actions{display:flex;gap:5px;flex-wrap:wrap}
+.live .active{background:#57e5c1;color:#102633}
+@media(max-width:600px){.live label{flex-basis:100%}}
+@media(max-width:600px){.live #tools{padding:10px;bottom:8px;gap:7px}.live .metrics b{font-size:13px}.live header{gap:4px}.live .controls{flex-wrap:wrap}.live header small{display:none}.live .metrics span{font-size:11px}.live #tip{font-size:11px}}
+
+main.momentum{display:block;max-width:900px;height:auto;min-height:100dvh;margin:auto;padding:28px 22px;line-height:1.6}
+.momentum .row{justify-content:space-between;flex-wrap:wrap}
+.momentum small,.momentum b{color:var(--mint)}
+.momentum p,.momentum span{color:#b5c6d6;font-size:13px}
+.momentum .settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px 26px;background:#1c2939;border-radius:12px;padding:18px;margin:16px 0}
+.momentum label{font-size:13px}
+.momentum label b{float:right}
+.momentum input{display:block;width:100%;height:18px;margin:10px 0 0}
+.momentum .totals{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;margin:20px 0;background:#172533;padding:14px;border-radius:12px}
+.momentum .totals b{font-size:clamp(19px,3vw,26px)}
+.momentum .stepbar{display:grid;grid-template-columns:55px 1fr 84px;gap:12px;font-size:13px;align-items:center;margin:6px 0}
+.momentum .stepbar div{height:9px;background:#273749;border-radius:5px}
+.momentum i{position:static;display:block;border-radius:5px;background:#5af3cd;height:100%}
+.momentum .data5{overflow:auto;margin:15px 0}
+.momentum table{width:100%;white-space:nowrap;border-collapse:collapse}
+.momentum td,.momentum th{padding:6px;text-align:right;border-bottom:1px solid #314153;font-size:13px}
+.momentum summary{cursor:pointer;color:var(--mint)}
+.momentum h2{font-size:16px;margin:8px 0}
+
+@media(max-height:780px) and (min-width:601px){
+ .live #tools{bottom:8px;padding:9px 15px;gap:6px}
+ .live #tip{font-size:11px}
+}
+
+.pursuit .trial{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.pursuit .trial button{padding:4px 10px;color:#90f3da}
+.pursuit #tools{max-width:780px;padding:10px 14px;gap:7px;bottom:8px}
+.pursuit .metrics b{font-size:14px}
+.pursuit #requested{min-width:61px}
+.pursuit #pull{white-space:nowrap}
+@media(max-width:680px){.pursuit .trial span{display:none}.pursuit .metrics b{font-size:12px}.pursuit .metrics span{font-size:10px}.pursuit .trial label{flex-basis:45%}}
+
+#trialResult{position:absolute;top:84px;left:0;padding:9px 13px;color:#ccdbe7;background:#101b28eb;border-radius:10px;font-size:12px;line-height:1.65}
+#trialResult b{color:var(--mint)}
+@media(max-width:600px){#trialResult{top:95px;font-size:11px}}
+
+#balanceReadout{font-size:12px;color:#c5d6e5;line-height:1.8;font-variant-numeric:tabular-nums}
+.live:has(#balanceReadout) #trialResult{top:108px}
+
+.pursuit button:disabled{opacity:.38;cursor:default}
+
+.whole .tasks{display:flex;align-items:center;gap:7px;border-bottom:1px solid #344958;padding-bottom:7px}
+.whole .tasks span{margin-left:auto;font-size:11px;color:#b7cad9}
+.whole .tasks button{white-space:nowrap}
+.whole .trial #speedLabel{display:inline}
+@media(max-width:460px){.whole .tasks span{display:none}}
+
+.whole .controls label[hidden]{display:none}
+.whole #comfortValue{min-width:43px;font-variant-numeric:tabular-nums}

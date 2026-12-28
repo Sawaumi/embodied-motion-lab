@@ -23,12 +23,13 @@ const rotation=(x,y,z)=>Q().setFromEuler(new T.Euler(x,y,z,'YXZ'))
 // The same forward model supplies joint locations to the renderer and the planner.
 function trunk(q,b){
  const [x,y,z,h,r,a,t,s,c,l]=q
- const p=V(x,y,z), hip=rotation(h,r,0), turn=rotation(a/3,t/3,s/3), clav=rotation(0,c,-l)
+ const p=V(x,y,z), hip=rotation(h,r,q[13]??0), turn=rotation(a/3,t/3,s/3), clav=rotation(0,c,-l)
  const chest=p.clone(), rot=hip.clone()
- for(const name of spine){chest.add(b[name].clone().applyQuaternion(rot)); rot.multiply(turn)}
+ const turns=q.length>13?[.22,.34,.44].map(w=>rotation(a*w,t*w,s*w)):[turn,turn,turn]
+ for(const [i,name] of spine.entries()){chest.add(b[name].clone().applyQuaternion(rot));rot.multiply(turns[i])}
  const shoulder=chest.clone().add(b.RightShoulder.clone().applyQuaternion(rot))
  shoulder.add(b.RightArm.clone().applyQuaternion(rot.clone().multiply(clav)))
- return {hip,turn,clav,chest,origins:[shoulder,...roots.slice(1).map(k=>b[k].clone().applyQuaternion(hip).add(p))]}
+ return {hip,turn,turns,rot,clav,chest,origins:[shoulder,...roots.slice(1).map(k=>b[k].clone().applyQuaternion(hip).add(p))]}
 }
 // A stereographic swing chart. Local +Z is forward for the arm and down for legs.
 // Rotating the transported tangent gives an independent axial twist.

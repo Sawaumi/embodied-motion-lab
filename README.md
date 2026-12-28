@@ -2,9 +2,40 @@
 
 输入已有蒙皮角色、世界状态与外部 Goal，实时生成玩家看起来可信、有表现力的全身动作。已有首个 Xbot 交互原型。
 
+## 当前版本 · V7
+
+双击 [v7.html](v7.html) 即可离线运行。默认进入「接近触球」，拖动球或用 WASD 移球，角色触及后会松手。切到「自由步行」，点击「前进 3 m」观察落脚和承重，再试「连续步行」和「停步」。[V6](v6.html) 保留作对照。
+
+从 [V7 实现记录](docs/v7.md) 顶部的 Review 16 接着看。[设计共识](docs/design.md) 说明动作目标，[V7 改版方案](docs/v7-plan.md) 记录早期评审，其中多项改造已完成。实时交互从 [live.js](src/live.js) 进入，[Whole](src/whole.js) 协调步态、支撑和出力，[Dynamics](src/dynamics.js) 求解姿态，[v3.js](src/v3.js) 将动作应用到骨骼。
+
+在 Windows 项目根目录用 PowerShell、Python 3 和 Node.js 复测。构建会覆盖 v7.html，单独运行测试无需重建页面。
+
+```powershell
+python build_v3.py --v7
+foreach ($name in 'stride7','tasks','comfort','interrupt','v7') {
+    ./build-tools/run-test.ps1 $name
+}
+python experiments/check_rig.py --v7
+& { $previous = $env:TEST_V7
+    try { $env:TEST_V7 = '1'
+          ./build-tools/run-test.ps1 horizon }
+    finally { $env:TEST_V7 = $previous }
+}
+```
+
+`check_rig.py` 抽检实际蒙皮的足底高度，未覆盖显示插帧和横向滑动。`horizon` 用恒高模型反推压力，读数与控制器实际压力分开解读。下一轮可结合侧视回放，同时观察快走时的水平速度起伏、骨盆升降和急停后的接步。
+
+## 第四版 · 连续步态
+
+双击 [v4.html](v4.html)，切换 V3 对照、连续步态、大步、收臂。对比摆脚速度、横向转移、屈肘和支撑正功。[实现与复核](docs/stride.md)。
+
+## 主动跟随对照
+
+打开 [主动跟随](v3.html#follow)，在同一球路切换原步序、低出力、出力与做功、上身减负。详见[方法与边界](docs/follow.md)。
+
 ## 第三版 · 追球与支撑
 
-双击 [v3.html](v3.html) 离线运行。切换三条球路，观察迈步选择、质心、压力中心和左右脚负载。详见[实现、简化与测试](docs/v3.md)。
+双击 [v3.html](v3.html) 离线运行。切换三个方向和远离、急停、折返、静止四种球路，观察迈步选择、质心、压力中心和左右脚负载。详见[实现、简化与测试](docs/v3.md)。
 
 ## 第二版 · 全身轨迹优化
 
@@ -42,8 +73,12 @@
 | [远距离追球与支撑切换](docs/step-plan.md) | 以混合 IK 为主，比较原地、左步和右步 | [原地支撑诊断](experiments/support.js)，迈步仍在设计中 |
 | [接触顺序与可变时长](docs/step-plan.md#相位时间参数化) | 选择 B，按相位绑定规划节点，联合调整落点和时长 | [一维跨帧实验](experiments/phase_step.py)，未接入演示 |
 | [质心与负载耦合](docs/load-transfer.md) | 由实际姿态轨迹约束压力中心，离地前允许反向预压 | [横向对照实验](experiments/load_transfer.py)，未接入演示 |
-
-| [第三版](docs/v3.md) | 长时支撑预览与骨骼质心约束结合 | [离线演示](v3.html)，三条预设球路验证 |
+| [第三版](docs/v3.md) | 长时支撑预览与骨骼质心约束结合 | [离线演示](v3.html)，三个方向、四种球路，统一静止初态 |
+| [连续步态](docs/stride.md) | 合并步间双支撑，按肩肘负担优化姿态 | [回放实验](experiments/stride.js) 与 [离线页面](v4.html) |
+| [主动跟随](docs/follow.md) | 保持球路，用重建后的全身出力和支撑正功比较整段步序 | [策略实验](experiments/follow.js) 与 [地面反力复核](experiments/ground.js) |
+| [竖直加速度对照](docs/launch.md#骨骼质心高度对照) | 同步序削减落地前加速度峰值，比较膝部代价 | [48 组回放](experiments/vertical.js) 与 V3 质心高度选项 |
+| [末步与保持时长](docs/burden.md#同一起姿与末步选择) | 在固定球路上按全身负担重排末步，检查静止支撑 | [对照实验](experiments/comparison.js) 与 V3 末姿保持估算 |
+| [V7 自由步行与触球](docs/v7.md) | 按当前动量预测落点，减轻定点步行时跨步过大导致的下坐 | [落地姿态回归](experiments/stride7.js)、[打断测试](experiments/interrupt.js) 与 [蒙皮抽检](experiments/check_rig.py) |
 
 后续讨论按主题更新对应文档，在上表追加改变了什么、为何改变、证据在哪里。保留已确认目标与待验证提案的区别。这里保存设计摘要，未收录逐字聊天记录。
 

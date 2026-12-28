@@ -6,11 +6,12 @@ const json=JSON.parse(file.toString('utf8',20,20+file.readUInt32LE(12)))
 const b={}
 for(const n of json.nodes)if(n.translation)b[n.name.replace('mixamorig:','')]=new T.Vector3(...n.translation).multiplyScalar(.01)
 const model=makeModel(b)
-import {choose,evaluatePlan} from '../src/walk.js'
+import {referencePlan} from './reference.js'
+import {evaluatePlan} from '../src/walk.js'
 const deg=180/Math.PI
 console.log('case lift peak_t lean total_lean dz dx elbow upper_from_vertical err_mm max_reach cop_mm')
 function run(name,edit,goal){
- const plan=choose(-1)
+ const plan=referencePlan()
  const [a,b,c,d,e]=plan.steps
  edit?.(plan.steps)
  const {frames}=evaluatePlan(model,plan,goal)
@@ -36,4 +37,3 @@ run('both',s=>{s[2].to.z+=.07;s[4].to.z+=.07;s[2].land-=.1;for(const step of s.s
 run('grid',s=>{for(const i of [2,4,5])s[i].to.z+=.07;s[2].land-=.1;for(const step of s.slice(3))for(const key of ['begin','lift','land'])step[key]-=.1
  for(const step of s)step.height=.05+.048*step.from.distanceTo(step.to)
 })
-

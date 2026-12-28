@@ -8,7 +8,7 @@ section{position:relative;overflow:hidden;min-width:0;background:#192633}
 header,.toolbar,.row,footer,.legend,.loads{display:flex;align-items:center;gap:9px}
 header{position:absolute;inset:22px 24px auto;justify-content:space-between;flex-wrap:wrap}
 small,.muted{font-size:12px;color:#a4b8c8}h1{font-size:21px;font-weight:600;margin:3px 0}header small{color:var(--mint);letter-spacing:2px;font-weight:600}
-button{font:inherit;font-size:13px;background:#213141;color:#c8d6e3;cursor:pointer;border:1px solid transparent;border-radius:8px;padding:8px 13px;white-space:nowrap}
+select,button{font:inherit;font-size:13px;background:#213141;color:#c8d6e3;cursor:pointer;border:1px solid transparent;border-radius:8px;padding:8px 13px;white-space:nowrap}
 button:hover{border-color:#7ba3b3}button.active,#play{color:#0e2c2a;background:var(--mint);font-weight:650}
 .toolbar{gap:4px;padding:4px;background:#111c28dd;border-radius:11px}
 aside{background:#131f2b;padding:21px;display:flex;flex-direction:column;gap:13px;border-left:1px solid #30404e;overflow:auto}
@@ -20,6 +20,10 @@ aside{background:#131f2b;padding:21px;display:flex;flex-direction:column;gap:13p
 #chart{width:100%;height:50px;display:block}
 #detail{font-size:13px;line-height:1.9;margin:6px 0;color:#cedbe6}
 #rank{display:flex;gap:5px}#rank div{flex:1;text-align:center;padding:7px 0;font-size:12px;color:#b3c7d9;background:#1e2d3c;border-radius:6px}#rank b{display:block;font-size:15px}#rank .won{background:#183d3d;color:var(--mint)}
+[hidden]{display:none!important}#finishPanel{margin-top:6px}#summary{font-size:12px;line-height:1.65;color:#cedbe6;margin-top:8px}
+#summary .row{display:grid;grid-template-columns:1.25fr 1fr 1fr;text-align:right;gap:3px}
+#summary .row span:first-child{text-align:left}
+#summary .row span:last-child{color:var(--mint)}
 #notes{margin-top:auto;line-height:1.7}
 #tools{position:absolute;bottom:18px;left:20px;right:20px;flex-wrap:wrap;display:flex;gap:6px;align-items:center}
 #contact{margin-left:auto;background:#0c1924c9;border-radius:7px;padding:8px 10px;color:#ffbc80;font-size:12px}
@@ -30,24 +34,34 @@ footer{grid-column:1/-1;background:#111c27;border-top:1px solid var(--line);padd
 @media(max-width:850px){main{grid-template-columns:1fr 258px}aside{padding:12px}header{inset:10px 10px auto}#tools{left:9px;bottom:10px;right:9px}button{padding:7px 9px}header small{display:none}}
 @media(max-width:680px){
 main{grid-template-columns:1fr;grid-template-rows:minmax(310px,1fr) auto auto;height:max(100dvh,575px)}
-header{gap:3px}h1{font-size:16px}.toolbar button,button{font-size:12px;padding:6px 7px}#contact{padding:5px}
+header{gap:3px}select{padding:5px;font-size:12px}h1{font-size:16px}.toolbar button,button{font-size:12px;padding:6px 7px}#contact{padding:5px}
 aside{display:grid;grid-template-columns:44% 1fr;gap:6px 12px;border-top:1px solid var(--line);padding:10px}
-#top{grid-row:1/3}#map{height:125px;margin:5px 0}.legend{font-size:10px;gap:5px;justify-content:space-between}
+#heightPanel,#policyPanel{grid-column:1/-1}#top{grid-row:2/4}#map{height:125px;margin:5px 0}.legend{font-size:10px;gap:5px;justify-content:space-between}
 article{padding:0;border:none}#notes,#chart,.hide{display:none}#rank div{padding:3px 0;font-size:10px}#rank b{font-size:11px}#detail{font-size:12px;line-height:1.6}strong{font-size:18px}h2,#phase{font-size:12px}.bar{margin:6px 0}footer{padding:8px;gap:5px}#stamp{font-size:11px}#play,#speed{min-width:42px}
 }
 </style>
 <main><section><canvas id="world"></canvas>
 <header><div><small>MOTION LAB　/　03</small><h1>追球与支撑</h1></div>
-<div class="toolbar"><button data-dir="1">左前方</button><button data-dir="0" class="active">正前方</button><button data-dir="-1">右前方</button></div></header>
+<div class="toolbar"><select id="motion" aria-label="球路"><option value="cruise">远离</option><option value="stop">急停</option><option value="return">折返</option><option value="hold">静止</option></select><button data-dir="1">左前方</button><button data-dir="0" class="active">正前方</button><button data-dir="-1">右前方</button></div></header>
 <div id="loading">正在求解运动轨迹…</div>
 <div id="tools"><button id="view">切换视角</button><button class="active" id="show">受力标记</button><button id="bones">骨骼</button><span id="contact"></span></div>
 </section><aside>
+<div id="policyPanel">
+<div class="row"><label for="policy">跟随决策</label><select id="policy"><option value="legacy">分步预览</option><option value="original">原步序对照</option><option value="effort">低出力</option><option value="balanced">出力与做功</option><option value="relaxed">上身减负</option></select></div>
+<div class="row" id="finishPanel" hidden><label for="finish">终点</label><select id="finish"><option value="free">自由结束</option><option value="rest">停稳 0.5 秒</option></select></div>
+<div id="summary" hidden></div></div>
 <div id="top"><div class="row"><h2>支撑俯视图</h2><span id="phase"></span></div><canvas id="map"></canvas>
 <div class="legend"><span><b style="color:var(--mint)">●</b>质心</span><span><b style="color:#ffda6b">◆</b>压力中心</span><span><b>┄</b>落点</span></div></div>
 <article><div class="loads"><span>左脚 <strong id="l"></strong></span><span>右脚 <strong id="r"></strong></span></div><div class="bar"><div id="left"></div></div><canvas id="chart"></canvas></article>
 <article><div class="row"><h2 id="step"></h2><small id="count"></small></div><div id="detail"></div>
-<div class="row hide" style="margin:10px 0"><small>决策时的候选代价</small><small>越低越好</small></div><div id="rank"></div></article>
-<small id="notes">等高倒立摆近似 · 60 Hz 轨迹回放<br>拖动旋转，滚轮缩放，空格暂停，方向键逐帧查看。</small>
+<div class="row hide" style="margin:10px 0"><small id="rankTitle">决策时的候选代价</small><small>越低越好</small></div><div id="rank"></div></article>
+<article id="holdPanel"><div class="row"><label for="hold">末姿保持估算</label><select id="hold"><option value="base">原步序</option><option value="0">0 秒</option><option value="1">1 秒</option><option value="3">3 秒</option></select></div>
+<small id="effort" style="display:block;margin-top:7px;line-height:1.6"></small></article>
+<article id="heightPanel"><div class="row"><label for="heightMode">质心高度</label><select id="heightMode"><option value="base">原轨迹</option><option value="smooth">平滑对照</option></select></div>
+<small style="display:block;margin-top:5px">竖直加速度　灰 · 原轨迹　<span style="color:var(--mint)">绿 · 平滑</span></small>
+<canvas id="verticalChart" style="width:100%;height:48px;display:block;margin:6px 0" aria-label="竖直加速度，灰线为原轨迹，绿线为平滑轨迹"></canvas>
+<div class="row"><small id="verticalReadout"></small><button id="jumpPeak">原峰值</button></div></article>
+<small id="notes">等高模型规划 · 变高模型复核<br>拖动旋转，滚轮缩放，空格暂停，方向键逐帧查看。</small>
 </aside>
 <footer><button id="play">暂停</button><button id="reset">重播</button><button id="speed">1×</button><div id="timeline"><div id="marks"></div><input type="range" min="0" max="450" step="1" value="0" aria-label="时间轴" id="seek"></div><span id="stamp"></span><button id="next">下一步</button></footer></main>
 <script id="data" type="application/octet-stream">MODEL_DATA</script><script>/*LICENSE*/
