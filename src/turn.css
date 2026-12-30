@@ -1,0 +1,76 @@
+/* V10 keeps the walking surface visible when docked in a narrow pane. */
+.turn #back,.turn #pushHard,.turn #tip,.turn #trialResult{display:none}
+.turn #tools{max-width:762px;gap:10px;box-shadow:0 8px 32px #02080f33}
+.turn #phase{color:#b4d4ec}
+.turn #balanceReadout{color:#99acbc;font-size:11px}
+.turn .metrics b{font-weight:500;font-size:16px}
+.turn .metrics>span{min-width:65px}
+.turn .metrics .complete b{color:var(--mint)}
+.turn .tasks,.turn #turnActions{display:flex;align-items:center;gap:6px}
+.turn .tasks span,.turn #turnActions span{color:#9eb2c3;font-size:11px;margin:0 6px 0 0}
+.turn #turnActions button,.turn .tasks button{flex:1}
+.turn .tasks button.active{background:#213c41;color:#7af1d5;border-color:#37625f}
+.turn #turnActions button{background:#293e54;color:#dbeafb}
+.turn #turnActions #stopNow{background:#4c382e;color:#ffce9f}
+.turn #turnActions #brisk.active{background:var(--mint);color:#102633}
+.turn button{padding:6px 10px}
+.turn #repeat{flex:.55}
+.turn #brisk{min-width:65px}
+.turn .controls{order:5}
+.turn .trial{flex:1;padding-left:12px}
+.turn .controls button{background:#162736;border:1px solid #354958}
+.turn #rate{min-width:62px}
+.turn #dial{position:absolute;right:0;top:50px;display:flex;align-items:center;gap:8px;padding:5px 12px 5px 4px;border-radius:13px;background:#111e2bba;border:1px solid #344958}
+.turn #rose{width:94px;height:94px}
+.turn #dial div{display:grid;gap:7px;color:#9ebcff;font-size:11px}
+.turn #dial span:before{content:'';display:inline-block;width:9px;height:3px;background:currentColor;vertical-align:middle;margin-right:6px}
+.turn #dial span:first-child{color:var(--mint)}
+.turn #dial span:nth-child(2){color:#ffba77}
+@media(max-width:755px){
+ .turn .metrics .extra{display:none}
+ .turn #dial{top:44px;padding:3px 7px 3px 1px;gap:1px;border:0;background:transparent}
+ .turn #rose{width:73px;height:73px}
+ .turn #dial div{font-size:10px;gap:4px}
+ .turn .tasks span,.turn #turnActions span{display:none}
+ .turn .tasks button,.turn #turnActions button{padding:6px 4px}
+ .turn .trial{padding-left:3px}
+ .turn #rate{min-width:51px}
+ .turn button{font-size:12px}
+}
+@media(max-width:590px){
+ .turn header{inset:12px 12px auto;flex-wrap:nowrap}
+ .turn h1{font-size:18px}
+ .turn #balanceReadout{font-size:10px}
+ .turn .actions{max-width:49%}
+ .turn .actions button,.turn .controls button{font-size:11px;padding:6px 8px}
+ .turn #tools{gap:7px;bottom:10px;padding:10px}
+ .turn .tasks,.turn #turnActions{gap:4px}
+ .turn #turnActions button,.turn .tasks button{font-size:11px;padding:6px 3px}
+ .turn .metrics b{font-size:13px}
+ .turn .metrics>span,.turn #brisk{min-width:0}
+ .turn .trial label{min-width:60px;gap:5px}
+ .turn .trial #speedLabel{display:none}
+ .turn #requested{font-size:11px;min-width:55px}
+}
+@media(max-width:495px){.turn #dial{display:none}}
+@media(max-width:455px){
+ .turn #tools{left:6px;right:6px;padding:8px}
+ .turn .tasks,.turn #turnActions,.turn .controls{gap:3px}
+ .turn #turnActions button,.turn .tasks button{padding:6px 2px}
+ .turn .trial{flex:1 0 100%;padding:0}
+ .turn .trial #speedLabel{display:inline}
+ .turn .controls button{flex:1}
+ .turn #phase{font-size:11px}
+}
+@media(max-width:365px){
+ .turn .tasks,.turn #turnActions{display:grid;grid-template-columns:repeat(3,1fr)}
+ .turn #balanceReadout,.turn .metrics>span:nth-child(5){display:none}
+}
+@media(max-height:650px){
+ .turn #dial,.turn #balanceReadout,.turn header small{display:none}
+ .turn #tools{bottom:6px;padding:7px;gap:5px}
+ .turn header{top:8px}
+ .turn .metrics b{font-size:12px}
+ .turn .metrics span{font-size:10px}
+ .turn button{font-size:11px;padding:4px 6px}
+}

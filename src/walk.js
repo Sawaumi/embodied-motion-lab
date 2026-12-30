@@ -166,28 +166,41 @@ function blendArm(rest,reach,t,L){
 }
 function reconstruct(model,f,x,iterations){
  const {b,lengths}=model,[lean,twist,side,clav,lift,elbow]=x
- const yaw=clip((f.feet[0].z-f.feet[1].z)*.5,-.21,.21)
- const q=[f.c.x,1.007,f.c.z-.16*lean,.43*lean,yaw,.57*lean,twist,side,clav,lift,elbow,0,0]
+ const yaw=f.hipYaw??clip((f.feet[0].z-f.feet[1].z)*.5,-.21,.21)
+ const q=[f.c.x,1.007,f.c.z-.16*lean,.43*lean,yaw,.57*lean,twist,side,clav,lift,elbow,f.kneePole?.[0]??0,f.kneePole?.[1]??0]
  if(f.roll!=null)q.push(f.roll)
  const g=target(f.ball.clone().sub(V(f.c.x,0,f.c.z)),f.pad)
  g.wrist.x+=f.c.x;g.wrist.z+=f.c.z;g.ball=f.ball
  if(f.fixedWrist)g.wrist.copy(f.fixedWrist)
+ if(f.wristPose){
+  g.hand.copy(f.wristPose.hand)
+  g.wrist.copy(f.wristPose.wrist)
+ }
+ if(f.right)g.hand.copy(f.right.hand.clone().slerp(g.hand,f.engage))
+ const desired=f.transfer?g.hand.clone():null
  const t=trunk(q,b),base=V(...q.slice(0,3))
  const offsets=t.origins.map(v=>v.clone().sub(base))
  const chest=t.chest.clone().sub(base)
  const rot=t.rot
  const head=chest.clone().add(b.Neck.clone().applyQuaternion(rot)).add(b.Head.clone().applyQuaternion(rot))
- const free=chest.clone().add(b.LeftShoulder.clone().applyQuaternion(rot)).add(b.LeftArm.clone().applyAxisAngle(V(0,0,1),-.12).applyQuaternion(rot))
+ const [turn,raise]=f.leftClav??[0,-.12]
+ t.leftClav=new Quaternion().setFromAxisAngle(V(0,1,0),turn)
+  .multiply(new Quaternion().setFromAxisAngle(V(0,0,1),raise))
+ const free=chest.clone().add(b.LeftShoulder.clone().applyQuaternion(rot))
+  .add(b.LeftArm.clone().applyQuaternion(t.leftClav).applyQuaternion(rot))
  const armSwing=.13-.33*(f.feet[1].z-f.feet[0].z)
  const rest=f.freeChain?.end??V(.155,-.494,armSwing).clampLength(0,.552)
  const freeChain=f.freeChain??forward(0,inverse(0,rest,lengths[0],1.35),lengths[0])
  const torso=chest.multiplyScalar(.34).addScaledVector(head,.08)
   .addScaledVector(free,.05).addScaledVector(freeChain.a,.009).addScaledVector(rest,.01)
  let chains,com
+ let height=f.limit??1.015
  const smoothMin=(a,b)=>(a+b-hypot(a-b,f.rounding??.017))*.5
  for(let k=0;k<iterations;k++){
-  let y=f.limit??1.015
+  let y=height
   for(let i=1;i<=2;i++){
+   // A free ankle may retract. Only a fixed contact limits body height.
+   if(f.airborne?.[i-1])continue
    const o=offsets[i],p=f.feet[i-1],L=lengths[i]
    y=smoothMin(y,p.y-o.y+sqrt(max(.01,(L[0]+L[1]-.004)**2-(q[0]+o.x-p.x)**2-(q[2]+o.z-p.z)**2)))
   }
@@ -198,15 +211,29 @@ function reconstruct(model,f,x,iterations){
   for(let i=0;i<3;i++){
    const o=offsets[i],origin=t.origins[i].copy(base).add(o),L=lengths[i]
    const d=(i?f.feet[i-1]:g.wrist).clone().sub(origin)
+   if(i&&f.airborne?.[i-1]){
+    const r=L[0]+L[1]-.004
+    const band=.02,t=r-d.length()
+    if(t<band)d.setLength(r-max(0,t+band)**2/(4*band))
+   }
    let c=forward(i,inverse(i,d,L,q[10+i]),L)
-   if(!i&&f.right)c=blendArm(f.right,c,f.engage,L)
+   if(!i&&f.right){
+    c=blendArm(f.right,c,f.engage,L)
+    if(f.transfer){
+     const {from,orientation,weight}=f.transfer
+     const share=weight(c,desired,origin)
+     c=blendArm(from,c,share,L)
+     g.hand.slerpQuaternions(orientation,desired,share)
+    }
+   }
    chains.push(c)
    com.addScaledVector(o,i?.16:.05).addScaledVector(c.a,L[0]*(i?.105:.0335)).addScaledVector(c.b,L[1]*(i?.03:.01))
   }
-  if(k===iterations-1||abs(com.x-f.c.x)+abs(com.z-f.c.z)<1e-13)break
+  const rise=f.comHeight==null?0:f.comHeight-com.y
+  if(k===iterations-1||abs(com.x-f.c.x)+abs(com.z-f.c.z)+abs(rise)<1e-13)break
+  if(f.comHeight!=null)height=y+rise
   q[0]+=1.16*(f.c.x-com.x);q[2]+=1.16*(f.c.z-com.z)
  }
- if(f.right)g.hand.copy(f.right.hand.clone().slerp(g.hand,f.engage))
  return {q,t,g,chains,com,rest,freeChain,freeOrigin:free.add(base)}
 }
 const pref=[.13,.17,.01,.16,.06,0],scale=[.36,.42,.31,.32,.23,.63]

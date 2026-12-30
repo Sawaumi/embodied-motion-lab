@@ -1,4 +1,4 @@
-param([ValidateSet('v3','joint','effort','burden','comparison','sensitivity','vertical','ground','follow','terminal','stride','pressure','vault','adaptive','chase','support','momentum','v5','v6','v7','interrupt','tasks','comfort','stride7','grasp','horizon','pursuit')][string]$Name)
+param([ValidateSet('v3','joint','effort','burden','comparison','sensitivity','vertical','ground','follow','terminal','stride','pressure','vault','adaptive','chase','support','momentum','v5','v6','v7','interrupt','tasks','comfort','stride7','grasp','route','gait','turn','interaction','horizon','pursuit')][string]$Name)
 $bundle = Join-Path $env:TEMP ("walk-" + [guid]::NewGuid() + ".cjs")
 Push-Location (Split-Path $PSScriptRoot -Parent)
 try {

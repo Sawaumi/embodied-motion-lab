@@ -1,4 +1,5 @@
 import {Vector3} from 'three'
+import {choosePivot,pivotAtRest,swivelFoot} from './pivot.js'
 import {GraspGoal} from './grasp.js'
 import {Pursuit} from './controller.js'
 import {FreeArm} from './free-arm.js'
@@ -27,7 +28,9 @@ export class Reserve{
  }
 }
 
-export class Whole extends Pursuit{
+// Common body and motor state. The archived V7/V8 controller below
+// retains its own walking planner for comparison with the new kernel.
+export class Body extends Pursuit{
  constructor(model,options={}){
   // Upper-body stabilization and sagittal collision cost use separate weights.
   const {comfort=1,impactWeight=0,...plannerOptions}=options
@@ -43,6 +46,12 @@ export class Whole extends Pursuit{
   this.touched=null
   this.reserve=new Reserve(options)
   this.dynamics=new Dynamics()
+ }
+}
+
+export class Whole extends Body{
+ constructor(model,options={}){
+  super(model,options)
   this.planner.integrate=(_,desired,dt,s,t)=>this.integrate(desired,dt,s,t)
  }
  heelStrike(s){return -clamp(s.span*.38,0,.26)}
@@ -72,33 +81,11 @@ export class Whole extends Pursuit{
   }
  }
  pivotStep(state,h,look){
-  const delta=wrap(h.turn-state.heading)
-  if(Math.abs(delta)<.01){
-   if(!look)this.stopTrial.turned=true
-   return null
-  }
-  const side=state.next,other=1-side,from=state.feet[side]
-  const first=!state.finishing
-  const facing=first?state.heading+.52*delta:h.turn
-  const final=j=>h.end.clone().addScaledVector(axis(h.turn+Math.PI/2),j?.105:-.105)
-  const pivot=first?clamp(delta*.35,-.85,.85):wrap(h.turn-state.yaw[other])
-  const anchor=state.feet[other].clone().addScaledVector(axis(state.yaw[other]),.14)
-  const next={feet:state.feet.slice(),yaw:state.yaw.slice(),heading:facing,next:other,finishing:first}
-  next.yaw[other]+=pivot
-  next.feet[other]=anchor.clone().addScaledVector(axis(next.yaw[other]),-.14)
-  next.yaw[side]=first?facing+.20*delta:h.turn
-  const to=final(side).addScaledVector(axis(h.turn),.14).addScaledVector(axis(next.yaw[side]),-.14)
-  next.feet[side]=to
-  const length=from.distanceTo(to),total=Math.max(.39,.13+length/4.5),transfer=.105
-  return {state,next,side,from,to,span:0,length,total,transfer,swing:total-transfer,
-   turn:true,brake:true,pivot,anchor,work:swingWork(length,0,total-transfer,this.planner.config)}
+  const s=pivotAtRest(state,h,this.planner.config)
+  if(!s&&!look)this.stopTrial.turned=true
+  return s
  }
- pivotFoot(s,u,feet,yaw,angles){
-  const j=1-s.side,v=clamp((u-.08)/.8,0,1)
-  yaw[j]+=s.pivot*v*v*(3-2*v)
-  feet[j].copy(s.anchor).addScaledVector(axis(yaw[j]),-.14)
-  angles[j]+=.24*16*u*u*(1-u)*(1-u)
- }
+ pivotFoot(s,u,feet,yaw,angles){swivelFoot(s,u,feet,yaw,angles)}
  propose(state,continuing,look=0){
   const h=this.planner.halt
   if(h?.turn!=null)return this.pivotStep(state,h,look)
@@ -135,6 +122,11 @@ export class Whole extends Pursuit{
     ? dist<.09&&Math.abs(turnToGoal)<.29
     : dist<(refine?.055:.115)&&this.motion.length()<.4
    if(arrived)return null
+   if(this.grasp&&!look){
+    const side=continuing?state.next:turnToGoal>0?1:0
+    const pivot=choosePivot(state,this,turnToGoal,goal,side)
+    if(pivot)return pivot
+   }
    if(!align&&!refine&&dist>.38){
     const bearing=wrap(Math.atan2(d.x,d.z)-state.heading)
     const facing=state.heading+clamp(bearing,-.66,.66)

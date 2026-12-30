@@ -8,7 +8,7 @@ import {strategies} from './follow.js'
 import {smoothHeight,verticalStats} from './vertical.js'
 import {compareEndings,rank} from './finish.js'
 import {measure} from './burden.js'
-import {makeModel,R} from './solver.js'
+import {makeModel,R,inverse,forward} from './solver.js'
 import {generate,duration,FPS,path} from './walk.js'
 import * as T from 'three'
 import {GLTFLoader} from '../build-tools/package/examples/jsm/loaders/GLTFLoader.js'
@@ -76,7 +76,7 @@ new GLTFLoader().parse(glb.buffer,'',({scene:model})=>{
  model.updateMatrixWorld(true)
  const pursuit=typeof PURSUIT!=='undefined'&&PURSUIT
  if(pursuit||continuous&&['#live','#v5'].includes(globalThis.location?.hash)){
-  mountChase({v8:typeof GRASP!=='undefined'&&GRASP,v7:typeof WHOLE!=='undefined'&&WHOLE,v6:typeof EMBODIED!=='undefined'&&EMBODIED,pursuit,T,scene,model,rig,ground,grid,body:makeModel(origin),cam,orbit,renderer,canvas,ball,glow,halo,spot,drop,apply,disk,shadows,pads,landing,mass,projection,pressure,plumb,gap,traces,future})
+  mountChase({v10:typeof TURNING!=='undefined'&&TURNING,v9:typeof ROUTE!=='undefined'&&ROUTE,v8:typeof GRASP!=='undefined'&&GRASP,v7:typeof WHOLE!=='undefined'&&WHOLE,v6:typeof EMBODIED!=='undefined'&&EMBODIED,pursuit,T,scene,model,rig,ground,grid,body:makeModel(origin),cam,orbit,renderer,canvas,ball,glow,halo,spot,drop,apply,placeAnkle,disk,shadows,pads,landing,mass,projection,pressure,plumb,gap,traces,future})
  }else init()
  $('#loading')?.remove()
 },e=>$('#loading').textContent=e.message)
@@ -100,12 +100,24 @@ function hinge(a,b,c,chain,hand){
  }
  orient(rig[b],lower)
 }
+// Reconstruct the interpolated leg with the same hip anchor and bone
+// lengths. Skin contact is nonlinear in ankle pitch and toe bend.
+function placeAnkle(j,L,ankle,yaw,pitch,bend,pole=0){
+ const side=sides[j],a=side+'UpLeg',b=side+'Leg',c=side+'Foot'
+ const delta=ankle.sub(pos(rig[a]))
+ const chain=forward(j+1,inverse(j+1,delta,L,pole),L)
+ hinge(a,b,c,chain)
+ orient(rig[c],Q().setFromEuler(new T.Euler(pitch,yaw,0,'YXZ')))
+ rig[side+'ToeBase'].rotation.x=bend
+}
 function apply(p){
  const {t,q,chains,g}=p
  rig.Hips.position.set(q[0]*100,q[1]*100,q[2]*100)
  rig.Hips.quaternion.copy(t.hip)
  for(const [i,k] of ['Spine','Spine1','Spine2'].entries())rig[k].quaternion.copy(t.turns?.[i]??t.turn)
- rig.RightShoulder.quaternion.copy(t.clav);rig.LeftShoulder.rotation.z=-.12
+ rig.RightShoulder.quaternion.copy(t.clav)
+ if(t.leftClav)rig.LeftShoulder.quaternion.copy(t.leftClav)
+ else rig.LeftShoulder.rotation.set(0,0,-.12)
  for(const [i,[a,b,c]] of [['RightArm','RightForeArm','RightHand'],['RightUpLeg','RightLeg','RightFoot'],['LeftUpLeg','LeftLeg','LeftFoot']].entries()){
   if(p.gaze)hinge(a,b,c,chains[i],i?null:g.hand)
   else{
@@ -114,7 +126,7 @@ function apply(p){
   }
   orient(rig[c],i?Q().setFromEuler(new T.Euler(p.angles?.[i-1]??0,p.footYaw?.[i-1]??0,0,'YXZ')):g.hand)
  }
- for(const [j,side] of sides.entries())rig[side+'ToeBase'].rotation.x=toeBend(p.angles?.[j]??0)
+ for(const [j,side] of sides.entries())rig[side+'ToeBase'].rotation.x=p.toes?.[j]??toeBend(p.angles?.[j]??0)
  if(p.gaze){
   const [yaw,pitch,roll]=p.gaze
   const look=Q().setFromEuler(new T.Euler(pitch,yaw,roll,'YXZ'))
@@ -130,14 +142,16 @@ function apply(p){
  }
  orient(rig.LeftHand,p.freeChain.hand??Q().setFromEuler(new T.Euler(-.38,0,-1.5,'ZXY')))
  // Xbot phalanx curl calibrated against the skinned 8 cm sphere contact.
- const {open=0,grip=0}=p
- rig.RightHandThumb1.rotation.z=-.5*open+.20*grip
+ const {open=0,grip=0,relax=0}=p
+ rig.RightHandThumb1.rotation.z=-.5*open+.20*grip+.13*relax
+ rig.LeftHandThumb1.rotation.z=-.13*relax
  for(const finger of ['Index','Middle','Ring','Pinky']){
   const curl=grip*(finger==='Middle'?1.07:finger==='Index' ? .97 : 1)
   for(let i=1;i<=3;i++){
-   rig['LeftHand'+finger+i].rotation.z=[0,-.2,-.33,-.28][i]
+   const loose=[0,.32,.43,.21][i]*relax*(finger==='Index'?.84:finger==='Pinky'?1.1:1)
+   rig['LeftHand'+finger+i].rotation.z=[0,-.2,-.33,-.28][i]-loose
    rig['RightHand'+finger+i].rotation.z=
-    [0,.17,.37,.39][i]*(1-open)+[0,.06,.12,.1][i]*open+[0,.29,.34,.23][i]*curl
+    [0,.17,.37,.39][i]*(1-open)+[0,.06,.12,.1][i]*open+[0,.29,.34,.23][i]*curl+loose
   }
  }
 }

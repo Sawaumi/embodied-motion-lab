@@ -2,7 +2,35 @@
 
 输入已有蒙皮角色、世界状态与外部 Goal，实时生成玩家看起来可信、有表现力的全身动作。已有首个 Xbot 交互原型。
 
-## 当前版本 · V8 走近与抓取
+## 当前版本 · V10 急停与转身
+
+打开 [v10.html](v10.html) 看 1.75 m/s 快走往返。试试「直角转弯」「原地转身」「侧身急停」和「正面急停」。在任意时刻按「掉头」或点地面改终点，可以观察同一个身体如何利用当前的支撑脚、速度与剩余体力改变路线。用「单帧」和 0.25× 看前脚制动、前掌转动与后脚跟上。
+
+[使用与复测](docs/v10.md) · [真人参考与计步口径](docs/turning-references.md) · [V9 走跑与抓取](v9.html) · [V8 对照](v8.html)
+
+```powershell
+python build_v3.py --v10
+./build-tools/run-test.ps1 turn
+python experiments/check_rig.py --v10
+```
+
+## V9 · 走跑与抓取
+
+打开 [v9.html](v9.html) 即可离线运行。默认目标是抓住前方 18 米的球。点「重置」重看，点「4.5 m 快走抓」或「原地抓」对比距离，再试「背后换球」和「冲刺急停」。在同一距离调低或调高时间权重，点「前往抓取」，观察角色对走、跑和伸手时机的选择。
+
+目标、速度与手的任务可以中途改变。点「走跑」可连续试慢走、快走、慢跑和冲刺。持球后再点「走跑」会带球前进。点「暂停」和「单帧」看触地、腾空、伸手与抓住时刻。
+
+[使用与复测](docs/v9.md) · [走跑参考](docs/running-references.md) · [审阅取舍及分步结果](docs/v9-review-response.md)
+
+```powershell
+python build_v3.py --v9
+./build-tools/run-test.ps1 interaction
+./build-tools/run-test.ps1 route
+./build-tools/run-test.ps1 gait
+python experiments/check_rig.py --v9
+```
+
+## V8 · 走近与抓取
 
 打开 [v8.html](v8.html)，默认任务是「抓到身旁」。角色会走向前方 4.5 m 的橙球，边减速边伸手，抓住后将球收至身体右侧并停稳。点「重置」再看一次，点「近处抓取」对比原地伸手，也可以点地面换目标、拖球打断、调整球高和期望步速。保留「自由步行」和「接近触球」供对照。
 
@@ -86,6 +114,7 @@ python experiments/check_rig.py --v7
 | [末步与保持时长](docs/burden.md#同一起姿与末步选择) | 在固定球路上按全身负担重排末步，检查静止支撑 | [对照实验](experiments/comparison.js) 与 V3 末姿保持估算 |
 | [V7 自由步行与触球](docs/v7.md) | 按当前动量预测落点，减轻定点步行时跨步过大导致的下坐 | [落地姿态回归](experiments/stride7.js)、[打断测试](experiments/interrupt.js) 与 [蒙皮抽检](experiments/check_rig.py) |
 | [V8 走近与抓取](docs/v8.md) | 从目标可达性和接近速度决定支撑终点与伸手，接触后由手带动物体 | [抓取及打断回归](experiments/grasp.js) 与 [骨骼、蒙皮和插帧检查](experiments/check_rig.py) |
+| [V9 走跑与抓取](docs/v9.md) | 角色按目标、时间权重与出力储备选择步态，接近、接触与收步共用身体状态 | [连续任务](experiments/interaction.js)、[走跑及改向](experiments/route.js) 和 [制动对照](experiments/gait.js) |
 
 后续讨论按主题更新对应文档，在上表追加改变了什么、为何改变、证据在哪里。保留已确认目标与待验证提案的区别。这里保存设计摘要，未收录逐字聊天记录。
 

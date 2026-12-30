@@ -1,28 +1,29 @@
 import * as T from 'three'
-import {readFileSync} from 'node:fs'
-import {makeModel} from '../src/solver.js'
-const file=readFileSync('assets/Xbot.glb')
-const json=JSON.parse(file.toString('utf8',20,20+file.readUInt32LE(12)))
-const b={}
-for(const n of json.nodes)if(n.translation)b[n.name.replace('mixamorig:','')]=new T.Vector3(...n.translation).multiplyScalar(.01)
-const model=makeModel(b)
+import {model,dt} from './xbot.js'
 import assert from 'node:assert/strict'
 
 import {Whole} from '../src/whole.js'
+import {Route} from '../src/route.js'
+const unified=process.env.GRASP_ROUTE==='1'
 
-const dt=1/120
 const V=(...a)=>new T.Vector3(...a)
 const launch=()=>V(-.23,1.26,4.54)
 const withinReach=V(-.18,1.26,.47)
 let cases=0,worstGrip=0,worstFoot=0,maxSpeed=0
+let peakWrist=0,peakLocal=0,peakContact=0,peakDeviation=0,pivots=0
 
 // Record events from solved poses. No instruction to start, brake, reach,
 // close the hand or stop is sent during a trial.
 function trial(point,{pace=1.75,change,velocity,drag=false,depleted=false}={}){
- const c=new Whole(model,{task:'grasp',pace}),g=c.grasp
+ // In the unified run only the deliberately slow control uses a
+ // different time price. Randomized positions share the default policy.
+ const c=unified?new Route(model,{task:'grasp',urgency:pace===.8?0:42}):
+  new Whole(model,{task:'grasp',pace})
+ const g=c.grasp
  if(depleted)c.reserve.left=0
  c.ball.copy(change?launch():point)
  const label=JSON.stringify({point,pace,change,velocity,drag,depleted})
+ let lastWrist,lastLocal
  let reach,peak=0,cruise=0,rotation=0,progress=0,initialSpread,endSpread
  for(let i=0;i<1800;i++){
   if(change&&i===Math.round(change/dt)){
@@ -37,7 +38,17 @@ function trial(point,{pace=1.75,change,velocity,drag=false,depleted=false}={}){
   assert(Number.isFinite(c.speed+c.miss+c.pose.q[1]),label)
   if(!held)assert(c.ball.distanceTo(object)<1e-8,'object moved before contact '+label)
   if(g.dragging)assert(!g.held,'drag owns target '+label)
-  if(last)maxSpeed=Math.max(maxSpeed,c.palm.distanceTo(last)/dt)
+  // The inferred sphere center includes angular motion about the wrist.
+  const local=c.pose.t.origins[0].clone().add(c.pose.chains[0].end)
+  const wrist=local.clone().applyAxisAngle(V(0,1,0),c.heading).add(c.center)
+  if(last){
+   maxSpeed=Math.max(maxSpeed,c.palm.distanceTo(last)/dt)
+   peakWrist=Math.max(peakWrist,wrist.distanceTo(lastWrist)/dt)
+   peakLocal=Math.max(peakLocal,local.distanceTo(lastLocal)/dt)
+  }
+  if(!held&&g.held)peakContact=Math.max(peakContact,g.contact.relativeSpeed)
+  if(c.active?.pivot&&c.elapsed<=dt)pivots++
+  lastWrist=wrist;lastLocal=local
   if(hand)assert(hand.angleTo(c.pose.g.hand)<=11*dt+1e-7,'wrist discontinuity '+label)
   rotation+=Math.abs(c.heading-heading)
   peak=Math.max(peak,c.speed)
@@ -57,6 +68,10 @@ function trial(point,{pace=1.75,change,velocity,drag=false,depleted=false}={}){
  assert(g.done&&g.held&&!c.active&&c.speed<.025,'failed to settle '+label)
  assert(g.grip>.98&&endSpread<.21&&c.ball.distanceTo(c.center.clone().setY(c.ball.y))<.42,label)
  assert(rotation<4.6,'unnecessary turn '+label)
+ const handAxis=V(-1,0,0).applyQuaternion(c.pose.g.hand)
+ const palm=V(0,-1,0).applyQuaternion(c.pose.g.hand)
+ peakDeviation=Math.max(peakDeviation,handAxis.angleTo(c.pose.chains[0].b)*180/Math.PI)
+ assert(palm.x>.55&&palm.y>.12,'resting palm posture '+label)
  cases++
  return {c,g,reach,peak,cruise,progress,initialSpread,endSpread}
 }
@@ -66,7 +81,7 @@ for(const {c,g,reach,peak,cruise,progress,initialSpread,endSpread} of [fast,slow
  assert(cruise>.65&&reach.miss>.35&&reach.time<hit.time-.2)
  assert(hit.speed>.25&&hit.speed<peak-.12&&progress>.08)
  assert(initialSpread-endSpread>.25&&c.ball.z<hit.position.z-.05)
- console.log('approach',g.pace,'m/s',JSON.stringify({steps:c.count,peak,cruise,reach,
+ console.log('approach',unified?'time price '+c.urgency:g.pace+' m/s',JSON.stringify({steps:c.count,peak,cruise,reach,
   contact:hit.time,speed:hit.speed,advance:progress,pull:initialSpread-endSpread,stop:c.time}))
  const rest=c.ball.clone(),steps=c.count
  for(let i=0;i<240;i++)c.update(dt)
@@ -96,5 +111,6 @@ if(process.env.GRASP_SWEEP){
   trial(V(d*Math.sin(a),y,d*Math.cos(a)),{pace:.45+random()*1.55})
  }
 }
-console.log({cases,worstGrip,worstFoot,maxSpeed})
-assert(worstGrip<.004&&worstFoot<.001&&maxSpeed<8)
+console.log({cases,worstGrip,worstFoot,maxSpeed,peakWrist,peakLocal,peakContact,peakDeviation,pivots})
+assert(worstGrip<.004&&worstFoot<.001&&maxSpeed<4.5)
+assert(peakDeviation<6&&pivots>0&&peakContact<1.1)

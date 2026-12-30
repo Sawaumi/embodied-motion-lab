@@ -51,18 +51,26 @@ export class Dynamics{
   if(body.grasp?.held)aim.lerp(V(0,1.55,1),body.grasp.settle)
   const walk=body.task==='walk'
   if(walk){
-   const direction=body.velocity.clone().applyAxisAngle(up,-body.heading)
+   const direction=(body.desired??body.velocity).clone().applyAxisAngle(up,-body.heading)
    if(direction.length()>.18)aim.copy(direction)
-   else if(Math.hypot(local.x,local.z)<.22)aim.set(0,0,1)
+   else if(body.desired||Math.hypot(local.x,local.z)<.22)aim.set(0,0,1)
   }
   const turn=body.planner.halt?.turn
-  const yaw=turn!=null?turn-body.heading:Math.atan2(aim.x,aim.z)
+  // A balance correction while standing can point backwards. During
+  // walking the gaze tracks the route even when the yaw error is zero.
+  const steering=walk&&!body.grasp?.held&&body.lookAhead!=null
+  const yaw=steering?body.lookAhead:turn!=null?turn-body.heading:Math.atan2(aim.x,aim.z)
+  if(steering)this.look??=[0,0]
   const pitch=walk?.045:Math.atan2(1.62-aim.y,Math.hypot(aim.x,aim.z))
   // Small corrections should cost more than eye movement. Give a real
   // change of bearing a faster response, including a braking pivot.
   const error=Math.abs(yaw-(this.look?.[0]??yaw))
   const response=7+12*clamp(error/.5,0,1)
-  const gaze=this.spring('look',clamp(yaw,-1.38,1.38),response,1,dt)
+  // Redirect the gaze even when the velocity command has fallen to
+  // zero during braking. Unwind the head as the pelvis catches up.
+  const preview=yaw-Math.sign(yaw)*clamp(.085*(body.yawRate??0)*Math.sign(yaw),0,Math.abs(yaw))
+  const angle=steering?.56*Math.tanh(preview/1.58):clamp(yaw,-1.38,1.38)
+  const gaze=this.spring('look',angle,steering?23:response,1,dt)
   this.gaze=[gaze,this.spring('nod',clamp(pitch,-.55,.72),9,1,dt)]
   return [0,0,0,.12,.07,0]
  }
@@ -93,9 +101,42 @@ export class Dynamics{
   const rest=1.029+.006*vault-load*forward**2/(3*body.L)-.039*braking*(body.planner.halt?1:0)
   const y=this.spring('height',rest,25,.69,dt)
   f.limit=Math.min(f.limit,y)
-  f.rounding=.026-.010*vault
-  x[0]=this.spring('pitch',clamp(.045+.055*load+Math.atan2(a.z,9.81)-.05*braking,-.265,.32),12,.68,dt)
+  if(body.vertical){
+   f.comHeight=body.vertical.y
+   f.airborne=body.feet.map(p=>p.y>1e-7)
+   f.limit=f.comHeight-(body.pose?body.pose.com.y-body.pose.q[1]:.038)
+  }
+  f.rounding=body.vertical?(s?.run?.0006:.0035):.026-.010*vault
+  const resistance=body.braking??braking
+  // A runner can change angular velocity on the ground. The steering
+  // effort is carried into the next flight instead of returning to zero.
+  if(body.shear&&s?.run){
+   if(body.normal>.05)this.stanceEffort=body.shear.clone()
+   a.copy(this.stanceEffort??body.shear).applyAxisAngle(up,-body.heading)
+  }
+  // Retain the direction of a sustained braking impulse in the world
+  // frame. As the hips turn it becomes a sideways brace, even if the
+  // force has already begun to ebb.
+  const brakingTurn=body.facing!=null&&body.stop
+  if(brakingTurn||this.brace){
+   this.brace??=V()
+   const wish=brakingTurn?body.shear:V()
+   this.brace.lerp(wish,1-Math.exp(-dt*12))
+   if(!brakingTurn&&this.brace.lengthSq()<1e-6)this.brace=null
+  }
+  const pitch=.045+.055*load+Math.atan2(a.z,9.81)-.05*resistance
+  x[0]=this.spring('pitch',clamp(pitch,body.vertical?-.19:-.265,.32),12,.68,dt)
   x[2]=this.spring('bank',clamp(-Math.atan2(a.x,9.81),-.24,.24),9,.72,dt)
+  if(this.brace){
+   const impulse=this.brace.clone().applyAxisAngle(up,-body.heading)
+   const share=clamp(this.brace.length()/1.8,0,1)
+   x[0]+=share*(clamp(.02+Math.atan2(impulse.z,11),-.205,.19)-x[0])
+   x[2]+=share*(clamp(-Math.atan2(impulse.x,10),-.28,.28)-x[2])
+  }
+  if(body.running){
+   const recoil=clamp(.032*body.vertical.v,-.035,.035)
+   x[0]+=body.running*((.025*body.speed-.04)*(1-resistance)+recoil)
+  }
   body.planner.lean=x[0]
  }
  pose(body,f,ref,dt){
@@ -106,27 +147,60 @@ export class Dynamics{
   // Hip yaw saturates well before full stride. Use the actual foot
   // separation for thoracic counter-rotation, independent of that limit.
   const separation=f.feet[0].z-f.feet[1].z
-  const yaw=clamp(separation*.5,-.21,.21)
-  const swing=.115*Math.tanh(.99*separation/body.L)
+  let yaw=clamp(separation*.5,-.21,.21)
+  let swing=.115*Math.tanh(.99*separation/body.L)
+  if(body.vertical){
+   const legs=body.pose?.chains
+   const difference=legs?legs[1].a.z-legs[2].a.z:0
+   const moment=this.spring('hipMomentum',difference,36,.84,dt)
+   yaw+=body.running*(.11*moment-yaw)
+   swing+=body.running*(.27*Math.tanh(1.6*moment)-swing)
+   const steering=this.spring('steering',clamp(Math.abs(body.lookAhead??0),0,1),21,1,dt)
+   yaw*=1-.83*steering
+   swing*=1-.89*steering
+   f.hipYaw=yaw
+   // The IK tangent chart turns in the opposite sense to world yaw.
+   // Let the knee follow the foot without locking it to a rigid plane.
+   if(body.task==='walk'&&!body.grasp?.held)f.kneePole=body.yaw.map(angle=>{
+    const error=angle-body.heading
+    return -.76*Math.atan2(Math.sin(error),Math.cos(error))
+   })
+  }
   f.roll=this.spring('pelvis',-.068*(2*body.r-1),15,.74,dt)
-  ref[1]=-yaw-swing+.18*this.gaze[0]+.08*f.engage
+  const lead=this.spring('shoulders',body.lookAhead?.38*this.gaze[0]:0,25,1,dt)
+  const attention=.18*this.gaze[0]+lead+.08*f.engage
+  ref[1]=-yaw-swing+attention
   ref[3]*=f.engage;ref[4]*=f.engage
+  if(body.vertical){
+   const clavicle=arm=>{
+    const front=arm.a.z
+    const lift=(1+arm.a.y)*.115+Math.abs(arm.a.x)*.055
+    return [.14*front,lift]
+   }
+   const [turn,lift]=clavicle(f.freeChain)
+   f.leftClav=[-turn,-.12+lift]
+   const [reach,raise]=clavicle(f.right)
+   ref[3]+=(1-f.engage)*reach
+   ref[4]+=(1-f.engage)*raise
+  }
   ref[2]-=f.roll*.6
   ref[0]+=.035*this.fatigue
   const low=clamp(1.18-f.ball.y,0,.42)*f.engage*(1-(body.grasp?.settle??0))
   ref[0]+=low*.91
   f.limit-=low*.36
+  if(body.vertical)body.reachDrop=low*.36
   ref[4]+=clamp(f.ball.y-1.48,0,.42)*f.engage*.72
-  const wrist=target(f.ball,f.pad).wrist,L=model.lengths[0].reduce((a,b)=>a+b)
+  f.wristPose=body.grasp?.wristPose(body,dt)
+  const wrist=f.wristPose?.wrist??target(f.ball,f.pad).wrist,L=model.lengths[0].reduce((a,b)=>a+b)
   const prior=this.q??ref
   const scale=[.055,.22,.09,.21,.15]
   // Penalize disturbances in the resulting chest frame, after pelvis
   // rotation. Sustained lean, banking and reaching move the neutral pose.
   const comfort=this.spring('stability',body.comfort,12,1,dt)
-  const neutral=this.spring('inclination',ref[0],body.planner.halt?24:6,1,dt)
+  const neutral=this.spring('inclination',ref[0],body.planner.halt?24:6+12*(body.braking??0),1,dt)
   const intentional=body.planner.halt?ref[0]:neutral
   const counter=this.spring('counter',-swing,17,.9,dt)
-  const bankGoal=this.spring('lateral',ref[2]+f.roll*.6,6,1,dt)
+  const bankGoal=this.spring('lateral',ref[2]+f.roll*.6,this.brace?18:6,1,dt)
   const chestAngles=rot=>{
    const a=new Euler().setFromQuaternion(rot,'YXZ')
    return [a.x,a.y,a.z]
@@ -138,7 +212,7 @@ export class Dynamics{
    const d=shoulder.distanceTo(wrist)
    const r=x.map((v,i)=>(v-ref[i])/scale[i])
    const angles=chestAngles(t.rot)
-   const goal=[intentional,counter+.18*this.gaze[0]+.08*f.engage,bankGoal]
+   const goal=[intentional,counter+attention,bankGoal]
    for(let i=0;i<3;i++){
     r.push(comfort*(angles[i]-goal[i])/[.032,.082,.053][i])
     if(this.chest)r.push(comfort*(angles[i]-this.chest[i])/(dt*[1.5,5,.95][i]))
@@ -159,6 +233,7 @@ export class Dynamics{
   }
   // The first three axes already have a rate cost in task space.
   this.q=x.map((v,i)=>prior[i]+clamp((v-prior[i])*(i<3?1:1-Math.exp(-dt*32)),-dt*8,dt*8))
+  body.grasp?.transfer(body,f,dt)
   const p=reconstruct(model,f,[...this.q,0],9)
   this.chest=chestAngles(p.t.rot)
   const roll=this.spring('headRoll',this.chest[2]/(1+8*comfort**2),8,1,dt)

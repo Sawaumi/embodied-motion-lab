@@ -1,0 +1,86 @@
+.route .actions{justify-content:flex-end}
+.route #moveHint,.route [hidden]{display:none!important}
+.route #examples{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.route #examples span{font-size:11px;color:#9aaebf;margin-right:3px}
+.route #examples button{color:#c4d9ef;background:#223449;white-space:nowrap}
+.route #examples button:hover{background:#33506a}
+.route #examples #back{margin-left:auto}
+.route #examples #back,.route #examples #pushHard{color:#ffd3ae}
+.route #ballHint{position:absolute;z-index:2;background:#172230e6;color:#ffbc8b;border:1px solid #976442;border-radius:20px;font-weight:500;letter-spacing:.1px;font-size:12px;padding:6px 11px;pointer-events:none;font-variant-numeric:tabular-nums}
+.route #routeGoal button{white-space:nowrap}
+.route #taskHint{white-space:nowrap}
+.route #graspResult{color:#e7f2f8}
+.route #examples button:focus-visible,.route button:focus-visible{outline:2px solid #57e5c1;outline-offset:2px}
+.route #tools{max-width:796px;gap:8px;padding:12px 15px}
+.route #balanceReadout{white-space:nowrap}
+.route .trial,#routeGoal,#routePaces{display:flex;align-items:center;gap:7px}
+.route #routeGoal{border-bottom:1px solid var(--line);padding-bottom:7px}
+.route #pull{background:var(--mint);color:#0e2c2a;font-weight:600}
+.route #brisk{min-width:74px}
+.route button{padding:6px 10px}
+.route #routePaces .active,.route #brisk.active{color:#0e2c2a}
+.route #routePaces .active{background:#98baff}
+.route #routeGoal output{min-width:32px}
+.route #routeGoal label{flex:1}
+.route .trial label{flex:1;min-width:150px}
+.route #tools .air,.route #tools .air div{background:#394658}
+.route #tools .bar{height:3px}
+.route #routeTrace{position:absolute;right:0;top:46px;border:1px solid #344958;background:#101b28df;border-radius:12px;padding:10px 14px}
+#routeTrace div{display:flex;gap:16px;color:#c6d8eb;font-size:12px}
+#routeTrace span:nth-child(2){color:var(--mint)}
+#routeTrace span:nth-child(3){color:#ffbb76}
+#routeTrace span:nth-child(4){color:#a6baff}
+#routeTrace #heldKey{color:#ffa56e}
+#routeTrace #heldKey::before{width:2px;height:9px}
+#routeTrace span+span::before{content:"";display:inline-block;width:10px;height:3px;background:currentColor;vertical-align:middle;margin-right:4px}
+#routeChart{display:block;width:268px;height:79px;margin-top:5px}
+@media(min-width:601px) and (max-width:960px){
+ .route #routeTrace{top:45px;padding:7px 10px}
+ #routeTrace div{font-size:10px;gap:9px}
+ #routeTrace span+span::before{width:7px;margin-right:3px}
+ #routeChart{width:211px;height:62px;margin-top:3px}
+}
+@media(max-width:600px),(max-height:655px){#routeTrace{display:none}}
+@media(max-width:700px){
+ .route #tools{padding:9px;gap:6px}
+ .route #examples{gap:4px}
+ .route #examples span{display:none}
+ .route #examples button{padding:5px 6px}
+ .route #graspResult{font-size:11px}
+ .route #phase{font-size:12px;margin:2px 0}
+ .route #taskHint{display:none}
+ .route .metrics{flex-wrap:nowrap;gap:4px}
+ .route .metrics>span:last-child{display:none}
+ .route button{font-size:12px;padding:5px 7px}
+ .route #brisk{order:1}
+ .route #routePaces{order:2;flex:1}
+ .route .controls label{flex-basis:auto}
+ .route #routePaces button{flex:1;padding:5px 4px}
+ .route #routeGoal label{gap:4px}
+ .route #price{min-width:17px!important}
+ .route #balanceReadout{font-size:11px}
+ .route header{flex-wrap:nowrap}
+ .route header>div:first-child{min-width:190px}
+}
+@media(max-width:570px){
+ .route #routePaces{flex-basis:100%}
+ .route #examples{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+ .route #examples button{font-size:11px;padding:5px 1px}
+ .route #examples #back{margin-left:0}
+ .route #examples #turnGrab{grid-column:span 2}
+ .route .metrics b{font-size:11px}
+ .route #tools .trial label{flex-basis:55%}
+ .route #tools label{font-size:11px;gap:4px}
+ .route #tools .controls{gap:4px}
+ .route #tools input{min-width:20px}
+ .route #tip .trial{gap:5px}
+ .route #routeGoal{gap:4px}
+ .route #tools #pull{padding:5px}
+}
+@media(max-width:370px),(max-height:540px){
+ .route #tools #comfortControl,.route #tools .bar,.route #tools .tasks span{display:none}
+ .route .metrics>span:nth-child(4){display:none}
+ .route #tools{gap:4px;padding:6px}
+ .route #tools .tasks,.route #tools #routeGoal{padding-bottom:3px}
+ .route #tools button,.route header button{padding:4px}
+}

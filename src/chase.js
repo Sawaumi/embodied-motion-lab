@@ -1,6 +1,6 @@
 import {Vector3} from 'three'
 import {G,ease,reconstruct} from './walk.js'
-import {profile,swingProgress} from './contact.js'
+import {footFrame,swingProgress} from './contact.js'
 import {rankPeriods} from './adaptive.js'
 
 const V=(...args)=>new Vector3(...args),up=V(0,1,0)
@@ -201,7 +201,7 @@ export class Chase{
  }
  solve(dt){
   const feet=this.feet.map((p,j)=>{
-   const shape=profile(j,this.angles[j])
+   const shape=footFrame(j,this.angles[j],this.toes?.[j])
    const ankle=p.clone().addScaledVector(forward(this.yaw[j]),shape.dz)
    ankle.y+=shape.h
    return rot(ankle.sub(this.center),-this.heading)
@@ -235,11 +235,21 @@ export class Chase{
   this.dynamics?.support(this,f,x,dt)
   if(this.arm)f.freeChain=this.arm.step(this,dt)
   const pose=this.dynamics?this.dynamics.pose(this,f,x,dt):reconstruct(this.model,f,x,9)
-  pose.angles=this.angles
+  pose.angles=this.angles.slice()
+  if(this.toes)pose.toes=this.toes.slice()
   pose.footYaw=this.yaw.map(a=>a-this.heading)
   const wrist=pose.t.origins[0].clone().add(pose.chains[0].end)
   this.palm=rot(wrist.sub(pose.g.wrist).add(this.hand),this.heading).add(this.center)
   this.miss=this.palm.distanceTo(this.ball)
+  if(f.airborne){
+   // Match free-ankle anchors to their retracted positions. The planted
+   // foot is never moved here, even when the opposite knee is extended.
+   for(const [j,air] of f.airborne.entries())if(air){
+    const reached=pose.t.origins[j+1].clone().add(pose.chains[j+1].end)
+    this.feet[j].add(rot(reached.clone().sub(feet[j]),this.heading))
+    feet[j].copy(reached)
+   }
+  }
   this.ankleError=Math.max(...feet.map((p,j)=>pose.t.origins[j+1].clone().add(pose.chains[j+1].end).distanceTo(p)))
   return pose
  }

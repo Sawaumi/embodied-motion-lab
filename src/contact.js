@@ -46,6 +46,20 @@ export function project(poly,p){
 const soles=cloud.map(side=>side.map(([x,y,z,w])=>({x:x*1e-6,y:y*1e-6,z:z*1e-6,w:w*1e-6})))
 export const footLength=Math.max(...soles[0].map(v=>v.z))-Math.min(...soles[0].map(v=>v.z))
 export const toeBend=angle=>-Math.max(0,angle)*.94
+// Off the ground, the toes can extend again. Only the supporting foot
+// needs a pressure polygon and a rolling pivot.
+export function footFrame(j,angle,bend){
+ const shape=profile(j,angle)
+ if(bend==null||bend===toeBend(angle))return shape
+ const c=Math.cos(angle),s=Math.sin(angle),cb=Math.cos(angle+bend),sb=Math.sin(angle+bend)
+ const pivot=-.087287*c-.107106*s
+ let h=0
+ for(const v of soles[j]){
+  const toe=pivot+(v.y+.087287)*cb-(v.z-.107106)*sb
+  h=Math.max(h,-((1-v.w)*(v.y*c-v.z*s)+v.w*toe))
+ }
+ return {h,dz:shape.dz}
+}
 const profiles=[new Map(),new Map()]
 export function profile(j,angle){
  const cache=profiles[j]
